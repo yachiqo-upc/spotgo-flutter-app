@@ -15,6 +15,7 @@ Future<void> signIn(
   WidgetTester tester, {
   String password = 'SpotGo2026!',
 }) async {
+  await tester.pumpAndSettle();
   await tester.enterText(
     find.byKey(const Key('login-email')),
     'admin@spotgo.pe',
@@ -30,6 +31,7 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
 
     expect(find.text('Sign in'), findsWidgets);
     expect(find.textContaining('Create account'), findsNothing);

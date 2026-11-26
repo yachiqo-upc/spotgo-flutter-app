@@ -6,6 +6,7 @@ import '../../core/widgets/cards.dart';
 import '../../core/widgets/page_layout.dart';
 import '../../core/widgets/spotgo_logo.dart';
 import '../../data/mock/mock_auth_repository.dart';
+import 'password_reset_screen.dart';
 
 /// Sign in for provisioned Parking Admin accounts. There is no public sign-up.
 class LoginScreen extends StatefulWidget {
@@ -40,20 +41,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showForgotPassword() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Forgot password?'),
-        content: const Text(
-          'Parking Admin accounts are provisioned by SuperAdmin. '
-          'Ask your SuperAdmin to reset your access.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
-          ),
-        ],
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            PasswordResetScreen(initialEmail: _emailController.text.trim()),
       ),
     );
   }
@@ -147,9 +138,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         onPressed: _showForgotPassword,
-                        child: const Text('Forgot password?'),
+                        child: const Text('Forgot password? · Primer ingreso'),
                       ),
                     ),
+                    if (auth.retrySeconds > 0) ...[
+                      Text(
+                        'Try again in ${auth.retrySeconds}s',
+                        textAlign: TextAlign.right,
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     if (auth.error != null) ...[
                       Container(
                         key: const Key('login-error'),
@@ -167,7 +165,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     ],
                     FilledButton(
                       key: const Key('login-submit'),
-                      onPressed: auth.loading ? null : _submit,
+                      onPressed: auth.loading || auth.retrySeconds > 0
+                          ? null
+                          : _submit,
                       child: auth.loading
                           ? const SizedBox(
                               width: 22,

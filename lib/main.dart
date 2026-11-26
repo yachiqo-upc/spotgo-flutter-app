@@ -6,9 +6,11 @@ import 'data/remote/remote_auth_repository.dart';
 import 'data/remote/remote_billing_repository.dart';
 import 'data/remote/remote_monitoring_repository.dart';
 import 'data/remote/remote_parking_repository.dart';
+import 'data/remote/session_storage.dart';
 import 'data/remote/spotgo_api.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   const baseUrl = String.fromEnvironment(
     'SPOTGO_API_BASE_URL',
     defaultValue: kDebugMode ? 'http://10.0.2.2:8080' : '',
@@ -34,7 +36,7 @@ void main() {
     return;
   }
 
-  final api = SpotGoApi(uri);
+  final api = SpotGoApi(uri, sessionStorage: SecureSessionStorage());
   runApp(
     SpotGoAdminApp(
       authRepository: RemoteAuthRepository(api),

@@ -5,6 +5,7 @@ import '../data/mock/mock_auth_repository.dart';
 import '../data/mock/mock_billing_repository.dart';
 import '../data/mock/mock_parking_repository.dart';
 import '../data/mock/mock_monitoring_repository.dart';
+import '../data/remote/remote_auth_repository.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/billing_repository.dart';
 import '../data/repositories/monitoring_repository.dart';
@@ -60,6 +61,16 @@ class _SpotGoAdminAppState extends State<SpotGoAdminApp> {
   late final ReportsController _reports = ReportsController(
     repository: _monitoringRepository,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    final repository = widget.authRepository;
+    if (repository is RemoteAuthRepository) {
+      repository.api.onSessionExpired = _auth.handleSessionExpired;
+    }
+    _auth.initialize();
+  }
 
   @override
   void dispose() {

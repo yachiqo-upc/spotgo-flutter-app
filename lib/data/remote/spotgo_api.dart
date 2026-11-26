@@ -1,40 +1,90 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
+
+import 'package:dio/dio.dart';
 
 import '../../core/api/role_guard.dart';
 import '../../domain/parking_rules.dart';
+import 'session_storage.dart';
 
 typedef Json = Map<String, dynamic>;
 
 class SpotGoApi {
-  SpotGoApi(this.baseUrl);
+  SpotGoApi(this.baseUrl, {Dio? dio, SessionStorage? sessionStorage})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              baseUrl: baseUrl.resolve('/api/v1/').toString(),
+              connectTimeout: const Duration(seconds: 8),
+              receiveTimeout: const Duration(seconds: 12),
+              headers: const {'Accept': 'application/json'},
+            ),
+          ),
+      sessionStorage = sessionStorage ?? SecureSessionStorage() {
+    _dio.interceptors.add(_SessionInterceptor(this));
+  }
 
   final Uri baseUrl;
-  final _http = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+  final Dio _dio;
+  final SessionStorage sessionStorage;
   String? _accessToken;
   String? _refreshToken;
   String? authenticatedTenantId;
-  Future<void>? _refreshing;
+  String? sessionId;
+  String? role;
+  String? accessExpiresAt;
+  bool get hasSession => _accessToken != null;
+  Completer<void>? _refreshing;
   int _sessionVersion = 0;
   Json? tenant;
+  Future<void> Function()? onSessionExpired;
 
-  void setSession(Json session) {
-    _accessToken = session['accessToken'] as String;
-    _refreshToken = session['refreshToken'] as String;
+  Future<void> setSession(Json session) async {
+    final accessToken = session['accessToken'];
+    final refreshToken = session['refreshToken'];
+    if (accessToken is! String || refreshToken is! String) {
+      throw const ApiException(200, 'The authentication response is invalid.');
+    }
+    await sessionStorage.writeSession({
+      ...session,
+      'accessToken': accessToken,
+      'refreshToken': refreshToken,
+      'accessExpiresAt': session['accessExpiresAt'],
+      'role': session['role'],
+      'tenantId': session['tenantId'],
+      'sessionId': session['sessionId'],
+    });
+    _accessToken = accessToken;
+    _refreshToken = refreshToken;
     authenticatedTenantId = session['tenantId'] as String?;
+    sessionId = session['sessionId'] as String?;
+    role = session['role'] as String?;
+    accessExpiresAt = session['accessExpiresAt'] as String?;
   }
 
-  void clearSession() {
+  void restoreSessionInMemory(Json session) {
+    _accessToken = session['accessToken'] as String?;
+    _refreshToken = session['refreshToken'] as String?;
+    authenticatedTenantId = session['tenantId'] as String?;
+    sessionId = session['sessionId'] as String?;
+    role = session['role'] as String?;
+    accessExpiresAt = session['accessExpiresAt'] as String?;
+  }
+
+  Future<void> clearSession() async {
     _sessionVersion++;
     _refreshing = null;
     _accessToken = null;
     _refreshToken = null;
     authenticatedTenantId = null;
+    sessionId = null;
+    role = null;
+    accessExpiresAt = null;
     tenant = null;
+    await sessionStorage.clearSession();
   }
 
-  void dispose() => _http.close(force: true);
+  void dispose() => _dio.close(force: true);
 
   Future<Json> object(
     String path, {
@@ -59,189 +109,195 @@ class SpotGoApi {
     Json? body,
     Map<String, String>? query,
     bool auth = true,
-  }) => _authorized(
-    path,
-    method,
-    auth,
-    (token) => _send(path, method, body, query, token),
-  );
+  }) async {
+    RoleGuard.ensureCanCall(method, path);
+    try {
+      final response = await _dio.request<dynamic>(
+        path,
+        data: body,
+        queryParameters: query,
+        options: Options(method: method, extra: {'spotgo.auth': auth}),
+      );
+      return response.data;
+    } on DioException catch (error) {
+      throw _convertDioError(error);
+    }
+  }
 
-  Future<List<int>> bytes(String path) => _authorized(
-    path,
-    'GET',
-    true,
-    (token) => _sendRaw(path, 'GET', null, token, accept: 'image/*'),
-  );
+  Future<List<int>> bytes(String path) async {
+    RoleGuard.ensureCanCall('GET', path);
+    try {
+      final response = await _dio.get<List<int>>(
+        path,
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: const {'Accept': 'image/*'},
+          extra: const {'spotgo.auth': true},
+        ),
+      );
+      return response.data ?? const [];
+    } on DioException catch (error) {
+      throw _convertDioError(error);
+    }
+  }
 
   Future<void> uploadImage(
     String path, {
     required List<int> bytes,
     required String contentType,
   }) async {
-    final boundary = 'spotgo-${DateTime.now().microsecondsSinceEpoch}';
-    final prefix = utf8.encode(
-      '--$boundary\r\n'
-      'Content-Disposition: form-data; name="image"; filename="evidence.${contentType == 'image/png' ? 'png' : 'jpg'}"\r\n'
-      'Content-Type: $contentType\r\n\r\n',
-    );
-    final suffix = utf8.encode('\r\n--$boundary--\r\n');
-    final body = <int>[...prefix, ...bytes, ...suffix];
-    await _authorized(
-      path,
-      'PUT',
-      true,
-      (token) => _sendRaw(
-        path,
-        'PUT',
-        null,
-        token,
-        body: body,
-        contentType: 'multipart/form-data; boundary=$boundary',
+    RoleGuard.ensureCanCall('PUT', path);
+    final extension = contentType == 'image/png' ? 'png' : 'jpg';
+    final form = FormData.fromMap({
+      'image': MultipartFile.fromBytes(
+        bytes,
+        filename: 'evidence.$extension',
+        contentType: DioMediaType.parse(contentType),
       ),
-    );
-  }
-
-  Future<T> _authorized<T>(
-    String path,
-    String method,
-    bool auth,
-    Future<T> Function(String? token) send,
-  ) async {
-    // Contract choke point: DRIVER-only endpoints never leave this app.
-    RoleGuard.ensureCanCall(method, path);
-    final token = auth ? _accessToken : null;
-    final version = _sessionVersion;
+    });
     try {
-      return await send(token);
-    } on ApiException catch (error) {
-      if (error.status != 401 ||
-          !auth ||
-          token == null ||
-          version != _sessionVersion) {
-        rethrow;
-      }
-      if (token == _accessToken) {
-        final pending = _refreshing ??= _refresh(version);
-        try {
-          await pending;
-        } finally {
-          if (identical(_refreshing, pending)) _refreshing = null;
-        }
-      }
-      if (version != _sessionVersion) rethrow;
-      return send(_accessToken);
+      await _dio.put<dynamic>(
+        path,
+        data: form,
+        options: Options(extra: const {'spotgo.auth': true}),
+      );
+    } on DioException catch (error) {
+      throw _convertDioError(error);
     }
   }
 
-  Future<void> _refresh(int version) async {
+  Future<void> _refreshSession() async {
     final refreshToken = _refreshToken;
+    final version = _sessionVersion;
     if (refreshToken == null) {
       throw const ApiException(401, 'Session expired. Sign in again.');
     }
-    final session = await object(
-      '/authentication/refresh',
-      method: 'POST',
-      body: {'refreshToken': refreshToken},
-      auth: false,
-    );
-    if (version == _sessionVersion) setSession(session);
+    try {
+      final response = await _dio.post<dynamic>(
+        '/authentication/refresh',
+        data: {'refreshToken': refreshToken},
+        options: Options(extra: const {'spotgo.skipRefresh': true}),
+      );
+      final refreshedSession = response.data;
+      if (refreshedSession is! Json) {
+        throw const ApiException(200, 'The refresh response is invalid.');
+      }
+      final storedSession = await sessionStorage.readSession() ?? const {};
+      final session = <String, dynamic>{...storedSession, ...refreshedSession};
+      if (version == _sessionVersion) await setSession(session);
+    } catch (error) {
+      await _expireSession();
+      if (error is DioException) throw _convertDioError(error);
+      rethrow;
+    }
   }
 
-  Future<dynamic> _send(
-    String path,
-    String method,
-    Json? body,
-    Map<String, String>? query,
-    String? token,
+  Future<void> _expireSession() async {
+    await clearSession();
+    await onSessionExpired?.call();
+  }
+
+  Future<void> _handleUnauthorized(
+    DioException error,
+    ErrorInterceptorHandler handler,
   ) async {
-    final uri = baseUrl.replace(path: '/api/v1$path', queryParameters: query);
-    final request = await _http
-        .openUrl(method, uri)
-        .timeout(const Duration(seconds: 8));
-    request.followRedirects = false;
-    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-    if (token != null) {
-      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    final request = error.requestOptions;
+    if (request.extra['spotgo.skipRefresh'] == true ||
+        request.extra['spotgo.auth'] != true ||
+        request.extra['spotgo.retried'] == true) {
+      if (request.extra['spotgo.retried'] == true) {
+        await _expireSession();
+      }
+      handler.reject(error);
+      return;
     }
-    if (body != null) {
-      request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(body));
-    }
-    final response = await request.close().timeout(
-      const Duration(seconds: 12),
-      onTimeout: () {
-        request.abort();
-        throw TimeoutException('The SpotGo API did not respond.');
-      },
-    );
-    final text = await utf8.decoder
-        .bind(response)
-        .join()
-        .timeout(const Duration(seconds: 12));
-    dynamic payload;
-    if (text.isNotEmpty) {
+
+    final observedVersion = _sessionVersion;
+    final requestToken = request.headers['Authorization'];
+    if (_accessToken != null && requestToken != 'Bearer $_accessToken') {
+      request
+        ..headers['Authorization'] = 'Bearer $_accessToken'
+        ..extra['spotgo.retried'] = true;
       try {
-        payload = jsonDecode(text);
-      } on FormatException {
-        if (response.statusCode >= 200 && response.statusCode < 300) rethrow;
+        handler.resolve(await _dio.fetch<dynamic>(request));
+      } on DioException catch (retryError) {
+        handler.reject(retryError);
+      }
+      return;
+    }
+
+    if (_refreshing == null) {
+      final completer = Completer<void>();
+      _refreshing = completer;
+      unawaited(
+        completer.future.then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stackTrace) {},
+        ),
+      );
+      try {
+        await _refreshSession();
+        completer.complete();
+      } catch (refreshError, stackTrace) {
+        completer.completeError(refreshError, stackTrace);
+        handler.reject(
+          refreshError is DioException
+              ? refreshError
+              : DioException(
+                  requestOptions: request,
+                  error: refreshError,
+                  stackTrace: stackTrace,
+                ),
+        );
+        return;
+      } finally {
+        if (identical(_refreshing, completer)) _refreshing = null;
+      }
+    } else {
+      try {
+        await _refreshing!.future;
+      } catch (refreshError, stackTrace) {
+        handler.reject(
+          refreshError is DioException
+              ? refreshError
+              : DioException(
+                  requestOptions: request,
+                  error: refreshError,
+                  stackTrace: stackTrace,
+                ),
+        );
+        return;
       }
     }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw _apiException(payload, response.statusCode);
+
+    if (observedVersion != _sessionVersion || _accessToken == null) {
+      handler.reject(error);
+      return;
     }
-    return payload;
+    request
+      ..headers['Authorization'] = 'Bearer $_accessToken'
+      ..extra['spotgo.retried'] = true;
+    try {
+      handler.resolve(await _dio.fetch<dynamic>(request));
+    } on DioException catch (retryError) {
+      handler.reject(retryError);
+    }
   }
 
-  Future<List<int>> _sendRaw(
-    String path,
-    String method,
-    Map<String, String>? query,
-    String? token, {
-    List<int>? body,
-    String? contentType,
-    String accept = 'application/json',
-  }) async {
-    final uri = baseUrl.replace(path: '/api/v1$path', queryParameters: query);
-    final request = await _http
-        .openUrl(method, uri)
-        .timeout(const Duration(seconds: 8));
-    request.followRedirects = false;
-    request.headers.set(HttpHeaders.acceptHeader, accept);
-    if (token != null) {
-      request.headers.set(HttpHeaders.authorizationHeader, '******');
+  ApiException _convertDioError(DioException error) {
+    if (error.error is ApiException) return error.error! as ApiException;
+    final response = error.response;
+    if (response != null) {
+      return _apiException(
+        response.data,
+        response.statusCode ?? 500,
+        response.headers.value('retry-after'),
+      );
     }
-    if (contentType != null) {
-      request.headers.contentType = ContentType.parse(contentType);
-    }
-    if (body != null) request.add(body);
-    final response = await request.close().timeout(
-      const Duration(seconds: 12),
-      onTimeout: () {
-        request.abort();
-        throw TimeoutException('The SpotGo API did not respond.');
-      },
-    );
-    final result = await response.fold<List<int>>(
-      <int>[],
-      (collected, chunk) => collected..addAll(chunk),
-    );
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      dynamic payload;
-      if (result.isNotEmpty) {
-        try {
-          payload = jsonDecode(utf8.decode(result));
-        } on FormatException {
-          payload = null;
-        }
-      }
-      throw _apiException(payload, response.statusCode);
-    }
-    return result;
+    return ApiException(0, error.message ?? 'Could not reach the SpotGo API.');
   }
 
-  /// Tolerant error parser (contract §0.4): `message` → `details` → `error`,
-  /// falling back to the HTTP status. Billing answers `{"message": "…"}`
-  /// without a `code`, while the IAM/Global handlers add `code`/`details`.
+  /// Tolerant error parser (contract §0.4): `message` → `details` → `error`.
   static String errorMessage(dynamic payload, int status) {
     if (payload is Json) {
       for (final key in const ['message', 'details', 'error']) {
@@ -252,22 +308,105 @@ class SpotGoApi {
     return 'SpotGo API returned HTTP $status.';
   }
 
-  static ApiException _apiException(dynamic payload, int status) =>
-      ApiException(
-        status,
-        errorMessage(payload, status),
-        code: payload is Json && payload['code'] is String
-            ? payload['code'] as String
-            : null,
-      );
+  static ApiException _apiException(
+    dynamic payload,
+    int status,
+    String? retryAfter,
+  ) => ApiException(
+    status,
+    errorMessage(payload, status),
+    code: payload is Json && payload['code'] is String
+        ? payload['code'] as String
+        : null,
+    retryAfter: _retryDelay(retryAfter),
+  );
+
+  static Duration? _retryDelay(String? value) {
+    if (value == null) return null;
+    final seconds = int.tryParse(value);
+    if (seconds != null) return Duration(seconds: seconds.clamp(0, 3600));
+    final date = DateTime.tryParse(value) ?? _parseHttpDate(value);
+    if (date == null) return null;
+    final remaining = date.difference(DateTime.now().toUtc());
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  static DateTime? _parseHttpDate(String value) {
+    final match = RegExp(
+      r'^[A-Za-z]{3},\s+(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})\s+GMT$',
+    ).firstMatch(value);
+    if (match == null) return null;
+    const months = {
+      'Jan': 1,
+      'Feb': 2,
+      'Mar': 3,
+      'Apr': 4,
+      'May': 5,
+      'Jun': 6,
+      'Jul': 7,
+      'Aug': 8,
+      'Sep': 9,
+      'Oct': 10,
+      'Nov': 11,
+      'Dec': 12,
+    };
+    final month = months[match[2]];
+    if (month == null) return null;
+    return DateTime.utc(
+      int.parse(match[3]!),
+      month,
+      int.parse(match[1]!),
+      int.parse(match[4]!),
+      int.parse(match[5]!),
+      int.parse(match[6]!),
+    );
+  }
+}
+
+class _SessionInterceptor extends Interceptor {
+  _SessionInterceptor(this.api);
+  final SpotGoApi api;
+
+  static const _unprotectedAuthPaths = {
+    '/authentication/sign-in',
+    '/authentication/google',
+    '/authentication/refresh',
+    '/authentication/password-reset/request',
+    '/authentication/password-reset/confirm',
+  };
+
+  bool _isUnprotectedAuthPath(RequestOptions options) =>
+      _unprotectedAuthPaths.contains(Uri.parse(options.path).path);
+
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    if (options.extra['spotgo.auth'] == true &&
+        !_isUnprotectedAuthPath(options) &&
+        api._accessToken != null) {
+      options.headers['Authorization'] = 'Bearer ${api._accessToken}';
+    }
+    handler.next(options);
+  }
+
+  @override
+  void onError(DioException error, ErrorInterceptorHandler handler) {
+    if (_isUnprotectedAuthPath(error.requestOptions)) {
+      handler.next(error);
+    } else if (error.response?.statusCode == 401) {
+      api._handleUnauthorized(error, handler);
+    } else {
+      handler.next(error);
+    }
+  }
 }
 
 class ApiException extends ParkingRuleException {
-  const ApiException(int status, super.message, {this.code})
+  const ApiException(int status, super.message, {this.code, this.retryAfter})
     : super(status: status);
 
   @override
   int get status => super.status!;
 
   final String? code;
+  final Duration? retryAfter;
 }
