@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/cards.dart';
+import '../../l10n/app_localizations.dart';
 
 Future<void> showAccountSheet(BuildContext context) {
   final auth = AppScope.of(context).auth;
@@ -32,11 +33,11 @@ Future<void> showAccountSheet(BuildContext context) {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      TrText(
                         account.fullName,
                         style: Theme.of(sheetContext).textTheme.titleMedium,
                       ),
-                      Text(
+                      TrText(
                         account.email,
                         style: Theme.of(sheetContext).textTheme.bodySmall,
                       ),
@@ -55,17 +56,45 @@ Future<void> showAccountSheet(BuildContext context) {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            const NoticeCard(
-              message:
-                  'Account enabled by SuperAdmin. Operational data shown in '
-                  'this build is local sample data.',
+            const SizedBox(height: 14),
+            Builder(
+              builder: (context) {
+                final scope = AppScope.of(context);
+                return SectionCard(
+                  children: [
+                    const InfoRow(title: 'Language'),
+                    for (final (code, label) in const [
+                      ('en-US', 'English'),
+                      ('es-419', 'Español'),
+                    ])
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                        ),
+                        selected: scope.language == code,
+                        selectedColor: AppColors.primary,
+                        title: Text(label),
+                        trailing: Icon(
+                          scope.language == code
+                              ? Icons.radio_button_checked
+                              : Icons.radio_button_unchecked,
+                          size: 20,
+                        ),
+                        onTap: () => scope.changeLanguage(code),
+                      ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 16),
             OutlinedButton.icon(
               key: const Key('sign-out'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.danger,
+                side: const BorderSide(color: AppColors.danger),
+              ),
               icon: const Icon(Icons.logout),
-              label: const Text('Sign out'),
+              label: const TrText('Sign out'),
               onPressed: () {
                 Navigator.of(sheetContext).popUntil((route) => route.isFirst);
                 auth.signOut();

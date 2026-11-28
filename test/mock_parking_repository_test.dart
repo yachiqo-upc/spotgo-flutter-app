@@ -99,7 +99,7 @@ void main() {
         actor: _actor,
       );
       expect(exited.exitAt, now);
-      expect(exited.amount, 8);
+      expect(exited.amount, 4.13);
       expect(exited.status, GuestSessionStatus.open);
 
       final closed = await repository.confirmGuestPayment(

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../data/repositories/parking_repository.dart';
+import '../data/remote/spotgo_api.dart';
 import '../state/admin_controller.dart';
 import '../state/auth_controller.dart';
 
@@ -10,11 +11,17 @@ class AppScope extends InheritedWidget {
     super.key,
     required this.auth,
     required this.parkingRepository,
+    this.billingApi,
+    required this.language,
+    required this.changeLanguage,
     required super.child,
   });
 
   final AuthController auth;
   final ParkingRepository parkingRepository;
+  final SpotGoApi? billingApi;
+  final String language;
+  final ValueChanged<String> changeLanguage;
 
   static AppScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();
@@ -25,7 +32,9 @@ class AppScope extends InheritedWidget {
   @override
   bool updateShouldNotify(AppScope oldWidget) =>
       auth != oldWidget.auth ||
-      parkingRepository != oldWidget.parkingRepository;
+      parkingRepository != oldWidget.parkingRepository ||
+      billingApi != oldWidget.billingApi ||
+      language != oldWidget.language;
 }
 
 /// Provides the signed in admin's [AdminController]; dependents rebuild

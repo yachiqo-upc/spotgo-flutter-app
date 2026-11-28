@@ -1,3 +1,4 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -6,7 +7,7 @@ import '../../app/app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/cards.dart';
-import '../../core/widgets/choice_chip_bar.dart';
+import 'guest_payment_selector.dart';
 import '../../core/widgets/page_layout.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badge.dart';
@@ -87,7 +88,7 @@ class _GuestSessionDetailScreenState extends State<GuestSessionDetailScreen> {
         reference: _referenceController.text,
       );
       messenger.showSnackBar(
-        SnackBar(content: Text('Session ${session.id} closed')),
+        SnackBar(content: TrText('Session ${session.id} closed')),
       );
     });
   }
@@ -99,7 +100,7 @@ class _GuestSessionDetailScreenState extends State<GuestSessionDetailScreen> {
 
     if (session == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Guest session details')),
+        appBar: AppBar(title: const TrText('Guest session details')),
         body: const Center(
           child: EmptyView(
             icon: Icons.search_off,
@@ -126,7 +127,7 @@ class _GuestSessionDetailScreenState extends State<GuestSessionDetailScreen> {
         );
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Guest session details')),
+      appBar: AppBar(title: const TrText('Guest session details')),
       body: SafeArea(
         child: SingleChildScrollView(
           child: PageContainer(
@@ -136,7 +137,7 @@ class _GuestSessionDetailScreenState extends State<GuestSessionDetailScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
+                      child: TrText(
                         session.plate,
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
@@ -195,9 +196,8 @@ class _GuestSessionDetailScreenState extends State<GuestSessionDetailScreen> {
                           ? 'Amount due'
                           : 'Current amount',
                       subtitle:
-                          'Rate ${Formatters.money(rate)} per hour · '
-                          '$fraction min fraction',
-                      trailingWidget: Text(
+                          '${Formatters.money(rate * fraction / 60)} / $fraction min',
+                      trailingWidget: TrText(
                         Formatters.money(amount),
                         style: const TextStyle(
                           color: AppColors.textPrimary,
@@ -308,7 +308,7 @@ class _CheckoutCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  const TrText(
                     'Check-out & physical payment',
                     style: TextStyle(
                       color: AppColors.primary,
@@ -317,7 +317,7 @@ class _CheckoutCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(
+                  TrText(
                     exitRegistered
                         ? 'Exit recorded. Register the amount collected at the '
                               'exit by cash or external POS to close the session.'
@@ -326,27 +326,23 @@ class _CheckoutCard extends StatelessWidget {
                               'POS.',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
+                  const SizedBox(height: 14),
+                  GuestPaymentSelector(
+                    selected: lockedMethod ?? method,
+                    onSelected: exitRegistered && lockedMethod == null && !busy
+                        ? onMethod
+                        : null,
+                  ),
                   if (exitRegistered) ...[
-                    const SizedBox(height: 14),
-                    if (lockedMethod case final recorded?)
-                      Text(recorded.label)
-                    else ...[
-                      ChoiceChipBar<PhysicalPaymentMethod>(
-                        options: [
-                          for (final m in PhysicalPaymentMethod.values)
-                            ChipOption(m, m.label),
-                        ],
-                        selected: method,
-                        onSelected: onMethod,
-                      ),
+                    if (lockedMethod == null) ...[
                       const SizedBox(height: 14),
                       TextFormField(
                         key: const Key('guest-reference'),
                         controller: referenceController,
                         maxLength: 30,
                         decoration: const InputDecoration(
-                          labelText: 'Receipt or voucher number',
-                          hintText: 'Optional',
+                          label: TrText('Receipt or voucher number'),
+                          hint: TrText('Optional'),
                         ),
                         validator: (value) {
                           final compact = (value ?? '').replaceAll(
@@ -366,11 +362,11 @@ class _CheckoutCard extends StatelessWidget {
                       controlAffinity: ListTileControlAffinity.leading,
                       value: collected,
                       onChanged: (v) => onCollected(v ?? false),
-                      title: const Text(
+                      title: const TrText(
                         'Payment collected at the exit',
                         style: TextStyle(fontSize: 14),
                       ),
-                      subtitle: const Text(
+                      subtitle: const TrText(
                         'SpotGo does not process or store card data.',
                         style: TextStyle(fontSize: 12),
                       ),
@@ -390,7 +386,7 @@ class _CheckoutCard extends StatelessWidget {
               color: AppColors.dangerMuted,
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Text(
+            child: TrText(
               error!,
               style: const TextStyle(color: AppColors.danger),
             ),
@@ -401,13 +397,13 @@ class _CheckoutCard extends StatelessWidget {
           FilledButton(
             key: const Key('guest-register-exit'),
             onPressed: busy ? null : onRegisterExit,
-            child: progress ?? const Text('End session & register exit'),
+            child: progress ?? const TrText('End session & register exit'),
           )
         else
           FilledButton(
             key: const Key('guest-confirm-payment'),
             onPressed: busy ? null : onConfirm,
-            child: progress ?? const Text('Confirm payment & close session'),
+            child: progress ?? const TrText('Confirm payment & close session'),
           ),
       ],
     );

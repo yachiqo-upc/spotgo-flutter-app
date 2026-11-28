@@ -1,3 +1,5 @@
+import 'employee_assignment.dart';
+
 enum SpotType {
   standard('STD', 'Standard'),
   covered('COV', 'Covered'),
@@ -35,7 +37,8 @@ enum ReservationState {
 enum SensorHealth {
   healthy('Online'),
   degraded('Degraded'),
-  failed('Offline');
+  failed('Offline'),
+  notAssigned('Not assigned');
 
   const SensorHealth(this.label);
 
@@ -46,13 +49,18 @@ enum SensorHealth {
 enum SpotAvailability {
   available('Available'),
   reserved('Reserved'),
+  employeeReserved('Employee reserved'),
   occupied('Occupied'),
+  inactive('Inactive'),
+  maintenance('Maintenance'),
   unavailable('Unavailable');
 
   const SpotAvailability(this.label);
 
   final String label;
 }
+
+enum SpotOperationalStatus { active, inactive, maintenance, unavailable }
 
 class ParkingSpot {
   const ParkingSpot({
@@ -66,7 +74,15 @@ class ParkingSpot {
     required this.sensorHealth,
     required this.lastReadingAt,
     this.reservationCode,
+    this.reservationStartAt,
+    this.reservationEndAt,
     this.guestSessionId,
+    this.operationalStatus = SpotOperationalStatus.active,
+    this.hasEvCharger = false,
+    this.hasCover = false,
+    this.isAccessible = false,
+    this.unavailableReason,
+    this.employeeAssignments = const [],
   });
 
   final String id;
@@ -76,14 +92,62 @@ class ParkingSpot {
   final OccupancyStatus occupancy;
   final ReservationState reservation;
   final String? reservationCode;
+  final DateTime? reservationStartAt;
+  final DateTime? reservationEndAt;
   final String sensorId;
   final SensorHealth sensorHealth;
   final DateTime lastReadingAt;
   final String? guestSessionId;
 
-  bool get sensorReliable => sensorHealth != SensorHealth.failed;
+  final SpotOperationalStatus operationalStatus;
+  final bool hasEvCharger;
+  final bool hasCover;
+  final bool isAccessible;
+  final String? unavailableReason;
+  final List<EmployeeAssignment> employeeAssignments;
+  EmployeeAssignment? get employeeAssignment => employeeAssignments
+      .where((assignment) => assignment.activeNow)
+      .firstOrNull;
+
+  Set<SpotType> get labels {
+    final features = {
+      if (hasCover || type == SpotType.covered) SpotType.covered,
+      if (hasEvCharger || type == SpotType.ev) SpotType.ev,
+      if (isAccessible || type == SpotType.accessible) SpotType.accessible,
+    };
+    return features.isEmpty ? {SpotType.standard} : features;
+  }
+
+  bool get hasSensor => sensorHealth != SensorHealth.notAssigned;
+  bool get sensorReliable => hasSensor && sensorHealth != SensorHealth.failed;
 
   SpotAvailability get availability {
+    if (operationalStatus == SpotOperationalStatus.maintenance) {
+      return SpotAvailability.maintenance;
+    }
+    if (operationalStatus == SpotOperationalStatus.unavailable) {
+      return SpotAvailability.unavailable;
+    }
+    if (operationalStatus == SpotOperationalStatus.inactive) {
+      return SpotAvailability.inactive;
+    }
+    if (unavailableReason == 'OPEN_PROBLEM_REPORT') {
+      return SpotAvailability.unavailable;
+    }
+    if (employeeAssignment != null &&
+        guestSessionId == null &&
+        reservation != ReservationState.active) {
+      return SpotAvailability.employeeReserved;
+    }
+    if (!hasSensor) {
+      if (guestSessionId != null || reservation == ReservationState.active) {
+        return SpotAvailability.occupied;
+      }
+      if (reservation == ReservationState.reserved) {
+        return SpotAvailability.reserved;
+      }
+      return SpotAvailability.unavailable;
+    }
     if (!sensorReliable || occupancy == OccupancyStatus.unavailable) {
       return SpotAvailability.unavailable;
     }
@@ -102,12 +166,14 @@ class ParkingSpot {
 
   /// Occupied without an active reservation or guest session (US06).
   bool get hasUnvalidatedOccupancy =>
+      operationalStatus == SpotOperationalStatus.active &&
       sensorReliable &&
       occupancy == OccupancyStatus.occupied &&
       reservation != ReservationState.active &&
       guestSessionId == null;
 
-  bool get hasIssue => !sensorReliable || hasUnvalidatedOccupancy;
+  bool get hasIssue =>
+      (hasSensor && !sensorReliable) || hasUnvalidatedOccupancy;
 
   ParkingSpot copyWith({
     String? zoneId,
@@ -120,12 +186,20 @@ class ParkingSpot {
   }) {
     return ParkingSpot(
       id: id,
+      operationalStatus: operationalStatus,
       code: code,
       zoneId: zoneId ?? this.zoneId,
       type: type,
+      hasEvCharger: hasEvCharger,
+      hasCover: hasCover,
+      isAccessible: isAccessible,
+      unavailableReason: unavailableReason,
+      employeeAssignments: employeeAssignments,
       occupancy: occupancy ?? this.occupancy,
       reservation: reservation ?? this.reservation,
       reservationCode: reservationCode,
+      reservationStartAt: reservationStartAt,
+      reservationEndAt: reservationEndAt,
       sensorId: sensorId,
       sensorHealth: sensorHealth ?? this.sensorHealth,
       lastReadingAt: lastReadingAt ?? this.lastReadingAt,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import '../../domain/parking_rules.dart';
 
@@ -100,7 +101,10 @@ class SpotGoApi {
         .openUrl(method, uri)
         .timeout(const Duration(seconds: 8));
     request.followRedirects = false;
-    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    request.headers.set(
+      HttpHeaders.acceptHeader,
+      'application/json, image/png, image/jpeg',
+    );
     if (token != null) {
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     }
@@ -115,6 +119,17 @@ class SpotGoApi {
         throw TimeoutException('The SpotGo API did not respond.');
       },
     );
+    if (response.statusCode == 200 &&
+        (response.headers.contentType?.mimeType == "image/png" ||
+            response.headers.contentType?.mimeType == "image/jpeg")) {
+      return response
+          .fold(
+            BytesBuilder(copy: false),
+            (buffer, chunk) => buffer..add(chunk),
+          )
+          .then((buffer) => buffer.takeBytes())
+          .timeout(const Duration(seconds: 12));
+    }
     final text = await utf8.decoder
         .bind(response)
         .join()

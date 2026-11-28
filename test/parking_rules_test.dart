@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:spotgo_mobile_app/data/models/guest_session.dart';
+import 'package:spotgo_mobile_app/data/models/employee_assignment.dart';
 import 'package:spotgo_mobile_app/data/models/parking_spot.dart';
 import 'package:spotgo_mobile_app/data/models/parking_zone.dart';
 import 'package:spotgo_mobile_app/domain/parking_rules.dart';
@@ -11,6 +12,7 @@ ParkingSpot _spot(
   ReservationState reservation = ReservationState.none,
   SensorHealth sensorHealth = SensorHealth.healthy,
   String? guestSessionId,
+  List<EmployeeAssignment> employeeAssignments = const [],
 }) => ParkingSpot(
   id: code,
   code: code,
@@ -22,6 +24,7 @@ ParkingSpot _spot(
   sensorHealth: sensorHealth,
   lastReadingAt: DateTime.utc(2026, 1, 1),
   guestSessionId: guestSessionId,
+  employeeAssignments: employeeAssignments,
 );
 
 ParkingZone _zone(String id, List<String> spotIds) => ParkingZone(
@@ -40,6 +43,25 @@ ParkingZone _zone(String id, List<String> spotIds) => ParkingZone(
 );
 
 void main() {
+  test('Employee schedules remain visible outside their reserved hours', () {
+    EmployeeAssignment assignment(bool active) => EmployeeAssignment(
+      id: 'assignment',
+      spotId: 'A-03',
+      spotCode: 'A-03',
+      zoneId: 'Z-A',
+      employee: 'Luis Miguel',
+      days: const [1, 4, 7],
+      startMinute: 480,
+      endMinute: 1080,
+      activeNow: active,
+    );
+    final scheduled = _spot('A-03', employeeAssignments: [assignment(false)]);
+    expect(scheduled.employeeAssignments.single.employee, 'Luis Miguel');
+    expect(scheduled.availability, SpotAvailability.available);
+    final active = _spot('A-03', employeeAssignments: [assignment(true)]);
+    expect(active.availability, SpotAvailability.employeeReserved);
+    expect(active.canStartGuestSession, isFalse);
+  });
   group('license plates', () {
     test('normalizes six characters and accepts six or seven', () {
       expect(ParkingRules.normalizePlate(' ab c-123 '), 'ABC-123');
@@ -66,17 +88,17 @@ void main() {
           billingFractionMinutes: fraction,
         );
 
-    test('charges at least one fraction and rounds up elapsed fractions', () {
-      expect(amount(entry), 4);
+    test('charges elapsed time proportionally to the rate', () {
+      expect(amount(entry), 0);
       expect(amount(entry.add(const Duration(minutes: 30))), 4);
-      expect(amount(entry.add(const Duration(minutes: 31))), 8);
+      expect(amount(entry.add(const Duration(minutes: 31))), 4.13);
       expect(
         amount(
           entry.add(const Duration(minutes: 21)),
           rate: 7.33,
           fraction: 20,
         ),
-        4.89,
+        2.57,
       );
     });
 

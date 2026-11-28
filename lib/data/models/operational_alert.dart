@@ -1,6 +1,10 @@
 enum AlertCategory { sensor, occupancy, reservation, payment }
 
 enum AlertType {
+  spotMaintenance('Spot maintenance', AlertCategory.occupancy, [
+    'Maintenance completed',
+  ]),
+  spotProblem('Spot problem', AlertCategory.occupancy, ['Problem resolved']),
   sensorOffline('Sensor offline', AlertCategory.sensor, [
     'Sensor offline',
     'Power failure',
@@ -46,8 +50,10 @@ enum AlertType {
 }
 
 enum AlertSeverity {
+  critical('Critical'),
   high('High'),
   medium('Medium'),
+  low('Low'),
   info('Info');
 
   const AlertSeverity(this.label);
@@ -89,6 +95,13 @@ class OperationalAlert {
     required this.status,
     required this.history,
     this.spotCode,
+    this.spotId,
+    this.assignedWorker,
+    this.occupancyAlertId,
+    this.sensorOrigin = false,
+    this.reportReason,
+    this.failureType,
+    this.reportNote,
     this.classification,
     this.actionTaken,
   });
@@ -99,6 +112,13 @@ class OperationalAlert {
   final String description;
   final String zoneId;
   final String? spotCode;
+  final String? spotId;
+  final String? assignedWorker;
+  final String? occupancyAlertId;
+  final bool sensorOrigin;
+  final String? reportReason;
+  final String? failureType;
+  final String? reportNote;
 
   /// Sensor, session or reservation that originated the alert.
   final String source;
@@ -110,7 +130,8 @@ class OperationalAlert {
 
   String get title => type.label;
   bool get isPending => status != AlertStatus.resolved;
-  bool get isCritical => severity == AlertSeverity.high;
+  bool get isCritical =>
+      severity == AlertSeverity.high || severity == AlertSeverity.critical;
 
   OperationalAlert copyWith({
     AlertStatus? status,
@@ -125,6 +146,13 @@ class OperationalAlert {
       description: description,
       zoneId: zoneId,
       spotCode: spotCode,
+      spotId: spotId,
+      assignedWorker: assignedWorker,
+      occupancyAlertId: occupancyAlertId,
+      sensorOrigin: sensorOrigin,
+      reportReason: reportReason,
+      failureType: failureType,
+      reportNote: reportNote,
       source: source,
       detectedAt: detectedAt,
       status: status ?? this.status,

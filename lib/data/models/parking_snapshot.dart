@@ -10,6 +10,10 @@ class AuditEntry {
     required this.action,
     required this.before,
     required this.after,
+    this.accountId,
+    this.source,
+    this.result,
+    this.details = const {},
   });
 
   final DateTime at;
@@ -17,6 +21,10 @@ class AuditEntry {
   final String action;
   final String before;
   final String after;
+  final String? accountId;
+  final String? source;
+  final String? result;
+  final Map<String, String> details;
 }
 
 /// Operational state of the facility managed by the signed in admin.

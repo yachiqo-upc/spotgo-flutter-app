@@ -37,6 +37,7 @@ void main() {
     SpotGoAdminApp(
       authRepository: RemoteAuthRepository(api),
       parkingRepository: RemoteParkingRepository(api),
+      billingApi: api,
     ),
   );
 }

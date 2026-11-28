@@ -1,5 +1,7 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
+import '../../app/admin_navigation.dart';
 import '../../app/app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/cards.dart';
@@ -10,6 +12,7 @@ import '../../data/models/parking_spot.dart';
 import '../../data/models/parking_zone.dart';
 import '../../domain/parking_rules.dart';
 import 'parking_zones_screen.dart';
+import 'zone_infrastructure_screen.dart';
 
 /// Create or edit a parking zone (mockup 20, US02 scenarios 1-3).
 class ZoneFormScreen extends StatefulWidget {
@@ -59,7 +62,8 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
       _name.text = zone.name;
       _address.text = zone.address;
       _district.text = zone.district;
-      _rate.text = zone.ratePerHour.toStringAsFixed(2);
+      _rate.text = (zone.ratePerHour * zone.billingFractionMinutes / 60)
+          .toStringAsFixed(2);
       _fraction.text = '${zone.billingFractionMinutes}';
       _opensAt = zone.opensAtMinutes;
       _closesAt = zone.closesAtMinutes;
@@ -68,10 +72,13 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
       _profiles.addAll(zone.authorizedProfiles);
       _spotIds.addAll(zone.spotIds);
     } else {
-      _district.text = admin.district;
-      _fraction.text = '30';
-      _opensAt = 7 * 60;
-      _closesAt = 23 * 60;
+      final settings = admin.liveParking?.currentParkingConfiguration;
+      _address.text = settings?.address ?? '';
+      _district.text = settings?.district ?? admin.district;
+      _rate.text = settings?.price.toStringAsFixed(2) ?? '';
+      _fraction.text = '${settings?.minutes ?? 30}';
+      _opensAt = settings?.opens ?? 7 * 60;
+      _closesAt = settings?.closes ?? 23 * 60;
       _types.add(SpotType.standard);
       _profiles.add(AccessProfile.standard);
     }
@@ -141,6 +148,43 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
     return null;
   }
 
+  ParkingZone _draft() => ParkingZone(
+    id: _original?.id ?? '',
+    name: _name.text.trim(),
+    address: _address.text.trim(),
+    district: _district.text.trim(),
+    opensAtMinutes: _opensAt!,
+    closesAtMinutes: _closesAt!,
+    ratePerHour:
+        (double.tryParse(_rate.text.replaceAll(',', '.')) ?? 0) *
+        60 /
+        (int.tryParse(_fraction.text) ?? 60),
+    billingFractionMinutes: int.tryParse(_fraction.text) ?? 60,
+    status: _status,
+    allowedTypes: Set.of(_types),
+    authorizedProfiles: Set.of(_profiles),
+    spotIds: List.of(_spotIds),
+  );
+
+  Future<void> _openInfrastructure() async {
+    if (!_isEdit) {
+      FocusScope.of(context).unfocus();
+      final fieldsValid = _formKey.currentState!.validate();
+      final formError = _formLevelError();
+      setState(() => _error = formError);
+      if (!fieldsValid || formError != null) return;
+    }
+    final zoneId = await pushAdminPage<String>(
+      context,
+      ZoneInfrastructureScreen(
+        zoneId: widget.zoneId,
+        draft: _isEdit ? null : _draft(),
+      ),
+    );
+    if (!mounted || zoneId == null) return;
+    Navigator.of(context).pop();
+  }
+
   Future<void> _save() async {
     FocusScope.of(context).unfocus();
     final fieldsValid = _formKey.currentState!.validate();
@@ -148,37 +192,39 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
     setState(() => _error = formError);
     if (!fieldsValid || formError != null) return;
 
-    final draft = ParkingZone(
-      id: _original?.id ?? '',
-      name: _name.text.trim(),
-      address: _address.text.trim(),
-      district: _district.text.trim(),
-      opensAtMinutes: _opensAt!,
-      closesAtMinutes: _closesAt!,
-      ratePerHour: double.tryParse(_rate.text.replaceAll(',', '.')) ?? 0,
-      billingFractionMinutes: int.tryParse(_fraction.text) ?? 60,
-      status: _status,
-      allowedTypes: Set.of(_types),
-      authorizedProfiles: Set.of(_profiles),
-      spotIds: List.of(_spotIds),
-    );
+    final draft = _draft();
 
     setState(() => _saving = true);
     try {
       await AdminScope.of(context).saveZone(draft);
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('${draft.name} saved')));
+          .showSnackBar(SnackBar(content: TrText('${draft.name} saved')));
       Navigator.of(context).pop();
     } on ParkingRuleException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      await _showSaveError(e.message);
     } catch (_) {
-      if (mounted) {
-        setState(() => _error = 'The zone could not be saved. Try again.');
-      }
+      await _showSaveError('The zone could not be saved. Try again.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _showSaveError(String message) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const TrText('Could not save parking zone'),
+        content: TrText(message),
+        actions: [
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const TrText('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   String? _required(String? value, String label) =>
@@ -191,7 +237,7 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
 
     if (_missingZone) {
       return Scaffold(
-        appBar: AppBar(title: Text(title)),
+        appBar: AppBar(title: TrText(title)),
         body: const Center(
           child: EmptyView(
             icon: Icons.search_off,
@@ -203,7 +249,7 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(title: TrText(title)),
       body: SafeArea(
         child: SingleChildScrollView(
           child: PageContainer(
@@ -212,12 +258,12 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
+                  TrText(
                     'Parking zone settings',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 6),
-                  Text(
+                  TrText(
                     'Operating hours, rates, availability and spots for your '
                     'assigned facility.',
                     style: Theme.of(context).textTheme.bodySmall,
@@ -227,15 +273,16 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                     key: const Key('zone-name'),
                     controller: _name,
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'Zone name'),
+                    decoration: const InputDecoration(label: TrText('Zone name')),
                     validator: (v) => _required(v, 'zone name'),
                   ),
                   const SizedBox(height: 14),
                   TextFormField(
                     key: const Key('zone-address'),
                     controller: _address,
+                    enabled: !admin.usesLiveData,
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'Address'),
+                    decoration: const InputDecoration(label: TrText('Address')),
                     validator: (v) => _required(v, 'address'),
                   ),
                   const SizedBox(height: 14),
@@ -243,16 +290,16 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                     left: TextFormField(
                       key: const Key('zone-district'),
                       controller: _district,
+                      enabled: !admin.usesLiveData,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(labelText: 'District'),
+                      decoration: const InputDecoration(label: TrText('District')),
                       validator: (v) => _required(v, 'district'),
                     ),
                     right: InputDecorator(
                       decoration: const InputDecoration(
-                        labelText: 'Total spots',
-                        helperText: 'Assigned below',
+                        label: TrText('Total spots'),
                       ),
-                      child: Text('${_spotIds.length}'),
+                      child: TrText('${_spotIds.length}'),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -261,13 +308,17 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                       key: const Key('zone-opens'),
                       label: 'Opens',
                       minutes: _opensAt,
-                      onTap: () => _pickTime(opening: true),
+                      onTap: admin.usesLiveData
+                          ? null
+                          : () => _pickTime(opening: true),
                     ),
                     right: _TimeField(
                       key: const Key('zone-closes'),
                       label: 'Closes',
                       minutes: _closesAt,
-                      onTap: () => _pickTime(opening: false),
+                      onTap: admin.usesLiveData
+                          ? null
+                          : () => _pickTime(opening: false),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -275,12 +326,12 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                     left: TextFormField(
                       key: const Key('zone-rate'),
                       controller: _rate,
-                      readOnly: admin.usesLiveData,
+                      enabled: !admin.usesLiveData,
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
                       decoration: const InputDecoration(
-                        labelText: 'Rate / hour',
+                        label: TrText('Price per fraction'),
                         prefixText: 'S/ ',
                       ),
                       validator: (v) {
@@ -298,10 +349,10 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                     right: TextFormField(
                       key: const Key('zone-fraction'),
                       controller: _fraction,
-                      readOnly: admin.usesLiveData,
+                      enabled: !admin.usesLiveData,
                       keyboardType: TextInputType.number,
                       decoration: const InputDecoration(
-                        labelText: 'Billing fraction',
+                        label: TrText('Billing fraction'),
                         suffixText: 'min',
                       ),
                       validator: (v) {
@@ -314,6 +365,13 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                       },
                     ),
                   ),
+                  if (admin.usesLiveData)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 8),
+                      child: TrText(
+                        'Address, hours and pricing come from Parking configuration.',
+                      ),
+                    ),
                   const SectionTitle('Zone status'),
                   ChoiceChipBar<ZoneStatus>(
                     options: [
@@ -367,7 +425,7 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                   if (!admin.usesLiveData)
                     SectionTitle(
                       'Assigned spots',
-                      trailing: Text(
+                      trailing: TrText(
                         '${_spotIds.length} selected',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
@@ -410,7 +468,7 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                         color: AppColors.dangerMuted,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
+                      child: TrText(
                         _error!,
                         style: const TextStyle(color: AppColors.danger),
                       ),
@@ -425,6 +483,14 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                         'rules; changes are recorded in audit history.',
                   ),
                   const SizedBox(height: 16),
+                  if (admin.usesLiveData) ...[
+                    OutlinedButton.icon(
+                      onPressed: _saving ? null : _openInfrastructure,
+                      icon: const Icon(Icons.map_outlined),
+                      label: const TrText('Parking infrastructure'),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   FilledButton(
                     key: const Key('zone-save'),
                     onPressed: _saving ? null : _save,
@@ -434,7 +500,7 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                             height: 22,
                             child: CircularProgressIndicator(strokeWidth: 2.4),
                           )
-                        : Text(_isEdit ? 'Save changes' : 'Create zone'),
+                        : TrText(_isEdit ? 'Save changes' : 'Create zone'),
                   ),
                 ],
               ),
@@ -475,7 +541,7 @@ class _TimeField extends StatelessWidget {
 
   final String label;
   final int? minutes;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -484,10 +550,14 @@ class _TimeField extends StatelessWidget {
       onTap: onTap,
       child: InputDecorator(
         decoration: InputDecoration(
-          labelText: label,
+          label: TrText(label),
+          enabled: onTap != null,
           suffixIcon: const Icon(Icons.schedule, size: 20),
         ),
-        child: Text(minutes == null ? 'Select' : formatMinutesOfDay(minutes!)),
+        child: TrText(
+          minutes == null ? 'Select' : formatMinutesOfDay(minutes!),
+          style: onTap == null ? Theme.of(context).textTheme.bodySmall : null,
+        ),
       ),
     );
   }

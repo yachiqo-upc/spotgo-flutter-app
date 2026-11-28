@@ -26,7 +26,7 @@ abstract final class AppColors {
   static const Color infoMuted = Color(0xFF2A2A2F);
 
   static const Color spotOccupied = Color(0xFF2B3446);
-  static const Color spotReserved = Color(0xFFFFB547);
+  static const Color spotReserved = Color(0xFFB19BE8);
   static const Color spotAvailable = Color(0xFF4ADE80);
   static const Color spotUnavailable = Color(0xFF2A1F25);
 }
