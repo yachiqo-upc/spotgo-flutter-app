@@ -7,6 +7,7 @@ import '../../core/widgets/cards.dart';
 import '../../core/widgets/page_layout.dart';
 import '../../core/widgets/spotgo_logo.dart';
 import '../../data/mock/mock_auth_repository.dart';
+import 'password_reset_dialog.dart';
 
 /// Sign in for provisioned Parking Admin accounts. There is no public sign-up.
 class LoginScreen extends StatefulWidget {
@@ -40,28 +41,17 @@ class _LoginScreenState extends State<LoginScreen> {
         .signIn(_emailController.text, _passwordController.text);
   }
 
-  void _showForgotPassword() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const TrText('Forgot password?'),
-        content: const TrText(
-          'Parking Admin accounts are provisioned by SuperAdmin. '
-          'Ask your SuperAdmin to reset your access.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const TrText('OK'),
-          ),
-        ],
-      ),
-    );
+  Future<void> _submitGoogle() async {
+    FocusScope.of(context).unfocus();
+    await AppScope.of(context).auth.signInWithGoogle();
   }
+
+  void _showForgotPassword() => showPasswordResetDialog(context);
 
   @override
   Widget build(BuildContext context) {
-    final auth = AppScope.of(context).auth;
+    final scope = AppScope.of(context);
+    final auth = scope.auth;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -179,6 +169,15 @@ class _LoginScreenState extends State<LoginScreen> {
                             )
                           : const TrText('Sign in'),
                     ),
+                    if (scope.googleEnabled) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        key: const Key('login-google'),
+                        onPressed: auth.loading ? null : _submitGoogle,
+                        icon: const Icon(Icons.g_mobiledata, size: 26),
+                        label: const TrText('Continue with Google'),
+                      ),
+                    ],
                     const SizedBox(height: 18),
                     const NoticeCard(
                       icon: Icons.admin_panel_settings_outlined,

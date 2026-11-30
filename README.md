@@ -16,6 +16,7 @@ This branch delivers about **50% of the Parking Admin module**.
 | 16 | Live occupancy map | Spots grouped by zone, filters (All / Available / Issues, zone, search), spot detail with separate occupancy, reservation and sensor states, periodic refresh | US05, US07 |
 | 17 | Operational alerts | List with filters (All / Critical / Sensor / Payment / Resolved) | US06 |
 | 33 | Alert detail | Classification, action taken, monitoring or resolution, history | US06 |
+| 18 | Occupancy reports | Period selector (Today / 7 days / 30 days), average and peak occupancy, hourly bar chart, overstays, completed guest sessions, no-shows, incidents and per zone performance with sensor availability; exports the period to PDF | US08 |
 | 19 | Parking zones | Facility summary and zones with hours, rates and free spots | US02 |
 | 20 | Create / edit parking zone | Validated form, operating hours, rate, billing fraction, status, spot types, spot assignment with conflict detection | US02 |
 | 21 | Guest parking sessions | Active / Completed / Issues | US03 |
@@ -55,7 +56,8 @@ lib/
   core/       Theme, shared widgets, formatters
   data/       Models, repository contracts, mock implementations
   domain/     Pure business rules
-  features/   auth, shell, dashboard, occupancy, alerts, zones, guests
+  features/   auth, shell, dashboard, occupancy, alerts, zones, guests,
+              reports
   state/      AuthController and AdminController (ChangeNotifier)
 test/         Unit tests for rules and widget tests for the main flows
 ```
@@ -85,8 +87,84 @@ flutter pub get
 flutter analyze
 flutter test
 flutter run
-flutter build apk --dart-define=SPOTGO_API_BASE_URL=https://your-backend.onrender.com
+flutter build apk --dart-define=SPOTGO_API_BASE_URL=http://10.0.2.2:8080
 ~~~
+
+## Google sign-in configuration
+
+The app ships with Google account sign-in compiled in; one value switches it
+on. The **same** OAuth client ID must be used on both sides:
+
+| Side | Configuration |
+| --- | --- |
+| Flutter | `--dart-define=GOOGLE_CLIENT_ID=<web OAuth client ID>` |
+| Backend | `GOOGLE_CLIENT_ID=<same web OAuth client ID>` |
+
+When the build has no `GOOGLE_CLIENT_ID`, the `Continue with Google` button is
+not rendered and only password sign-in is offered, so no code change is needed
+to enable it later.
+
+One-time Google Cloud setup:
+
+1. Create an OAuth client of type **Web application** and copy its client ID.
+2. Register the Android application (`com.example.spotgo_mobile_app`) with its
+   SHA-1, including the SHA-1 of your debug keystore:
+   `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`.
+3. Put the web client ID in the backend `GOOGLE_CLIENT_ID` and in the Flutter
+   run configuration.
+
+### First run of Google sign-in
+
+`POST /authentication/google` creates only a DRIVER account for an unknown
+email, and answers `409` when the email already belongs to a SpotGo account
+that has no Google identity yet. A provisioned Parking Admin is created with a
+password, so the app links the Google identity itself: after every successful
+password sign-in it calls `POST /authentication/google/link` silently with the
+Google session already present on the device (no chooser, no prompt,
+idempotent). The usual sequence is therefore:
+
+1. `Continue with Google` → rejected with *"An account already uses this
+   email..."*.
+2. Sign in with email and password once → the Google identity is linked in the
+   background.
+3. `Continue with Google` → accepted from then on.
+
+Run with it:
+
+~~~bash
+flutter run --dart-define=GOOGLE_CLIENT_ID=1234567890-abc.apps.googleusercontent.com \
+  --dart-define=SPOTGO_API_BASE_URL=http://10.0.2.2:8080
+~~~
+
+## Password recovery (Resend)
+
+`Forgot password?` on the sign-in screen opens a two step dialog that talks to
+the backend only; the Resend API key never reaches the app (it would be
+readable inside the APK).
+
+1. **Send code** → `POST /authentication/password-reset/request` with the
+   account email. The backend answers `204` for known *and* unknown addresses,
+   so the dialog always shows the same neutral message and never reveals
+   whether an account exists. The code is delivered by email, expires in
+   15 minutes and allows 5 attempts.
+2. **Update password** → `POST /authentication/password-reset/confirm` with
+   `{email, code, newPassword}`. On success every open session of the account
+   is revoked and the dialog closes with a confirmation snackbar.
+
+Backend configuration (env vars, or `application-*.properties`):
+
+| Variable | Purpose |
+| --- | --- |
+| `RESEND_API_KEY` | Resend API key used to send the recovery email |
+| `APP_PASSWORD_RESET_FROM_EMAIL` | Verified sender address (`From:` header) |
+| `RESEND_API_URL` | Optional; defaults to `https://api.resend.com/emails` |
+
+Without `RESEND_API_KEY` the request endpoint answers `503` with *"Email
+service is unavailable. Check the Resend configuration."*, which the dialog
+shows as an error. The new password is validated locally with the same policy
+as the backend (`lib/domain/password_policy.dart`, mirror of
+`PasswordPolicy.java`): at least 8 characters with an uppercase letter, a
+lowercase letter, a number and a symbol.
 
 Keep database credentials and the JWT signing key in the backend environment.
 For a local database Spring reads `application.properties`. A deployed Spring
@@ -95,8 +173,8 @@ and the environment variables of that deployment.
 
 ## Pending for the complete module
 
-- Occupancy reports (18), parking infrastructure, digital map and floor plan
+- Parking infrastructure, digital map and floor plan
   upload (24, 25, 36), zone assignments and driver profiles (31), zone
   occupancy detail (32), B2B billing (26, 41).
-- Google sign-in and persistent sign-in across app restarts.
+- Persistent sign-in across app restarts.
 - Real-time sensor events (MQTT/HTTP) and push notifications.

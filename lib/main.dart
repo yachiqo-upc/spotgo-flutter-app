@@ -11,6 +11,9 @@ void main() {
     'SPOTGO_API_BASE_URL',
     defaultValue: kDebugMode ? 'http://10.0.2.2:8080' : '',
   );
+  // Google OAuth client ID. Same value as the backend GOOGLE_CLIENT_ID.
+  // Leave it empty to hide Google sign-in in this build.
+  const googleClientId = String.fromEnvironment('GOOGLE_CLIENT_ID');
   final uri = Uri.tryParse(baseUrl.trim());
   final validUrl =
       uri != null &&
@@ -35,9 +38,13 @@ void main() {
   final api = SpotGoApi(uri);
   runApp(
     SpotGoAdminApp(
-      authRepository: RemoteAuthRepository(api),
+      authRepository: RemoteAuthRepository(
+        api,
+        googleClientId: googleClientId,
+      ),
       parkingRepository: RemoteParkingRepository(api),
       billingApi: api,
+      googleClientId: googleClientId,
     ),
   );
 }

@@ -1,3 +1,4 @@
+import '../../domain/occupancy_report.dart';
 import '../../domain/parking_rules.dart';
 import '../models/guest_session.dart';
 import '../models/operational_alert.dart';
@@ -59,6 +60,98 @@ class MockParkingRepository implements ParkingRepository {
       audit: List.unmodifiable(_audit.reversed),
       updatedAt: _clock(),
     );
+  }
+
+  /// Occupancy report of the sample data (US08).
+  ///
+  /// Sessions, alerts and exceeded times come from the demo records already
+  /// held in memory. Occupancy is the stable hour by hour curve below, scaled
+  /// per zone, so the three periods differ without producing a new value on
+  /// every refresh. No-shows are the one counter the sample data has no
+  /// reservations for, so it follows a fixed schedule per period.
+  @override
+  Future<OccupancyReport> fetchOccupancyReport(ReportRange range) async {
+    await _delay();
+    final now = _clock();
+    final (start, end) = range.interval(now);
+    bool inRange(DateTime at) => !at.isBefore(start) && !at.isAfter(end);
+
+    var completed = 0;
+    var overstays = 0;
+    for (final session in _sessions) {
+      final closedAt = session.exitAt ?? session.entryAt;
+      if (!inRange(closedAt)) continue;
+      if (session.isClosed) completed++;
+      final expected = session.expectedCheckout.add(
+        GuestSession.overstayTolerance,
+      );
+      final endedAt = session.exitAt;
+      final exceeded = endedAt != null
+          ? endedAt.isAfter(expected)
+          : session.isOverstay(now);
+      if (exceeded) overstays++;
+    }
+
+    final incidents = _alerts.where((alert) => inRange(alert.detectedAt)).length;
+
+    return OccupancyReport.from(
+      range: range,
+      now: now,
+      samples: _demoSamples(range, now),
+      completedGuestSessions: completed,
+      noShows: switch (range) {
+        ReportRange.today => 2,
+        ReportRange.last7Days => 9,
+        ReportRange.last30Days => 37,
+      },
+      overstays: overstays,
+      incidents: incidents,
+    );
+  }
+
+  /// Stable demo occupancy curve, peak at 16:00 as in the mockup.
+  static const _occupancyCurve = <double>[
+    0.16, 0.12, 0.10, 0.10, 0.11, 0.15, 0.24, 0.38, 0.52, 0.66, 0.78, 0.84,
+    0.87, 0.85, 0.88, 0.90, 0.91, 0.86, 0.79, 0.70, 0.58, 0.46, 0.34, 0.22,
+  ];
+
+  /// One sample per hour of the period: every past day in full and today up
+  /// to the current hour, for the facility as a whole and for each zone.
+  List<OccupancySample> _demoSamples(ReportRange range, DateTime now) {
+    final (start, _) = range.interval(now);
+    final samples = <OccupancySample>[];
+    var day = DateTime(start.year, start.month, start.day);
+    while (!day.isAfter(now)) {
+      final isToday =
+          day.year == now.year && day.month == now.month && day.day == now.day;
+      final lastHour = isToday ? now.hour : 23;
+      final variation = 0.92 + (day.day % 5) * 0.02;
+      for (var hour = 0; hour <= lastHour; hour++) {
+        final at = DateTime(day.year, day.month, day.day, hour);
+        samples.add(
+          OccupancySample(
+            occupancy: (_occupancyCurve[hour] * variation)
+                .clamp(0.0, 1.0)
+                .toDouble(),
+            at: at,
+          ),
+        );
+        for (var index = 0; index < _zones.length; index++) {
+          final zoneFactor = 0.78 + index * 0.11;
+          samples.add(
+            OccupancySample(
+              occupancy: (_occupancyCurve[hour] * variation * zoneFactor)
+                  .clamp(0.0, 1.0)
+                  .toDouble(),
+              at: at,
+              zoneId: _zones[index].id,
+            ),
+          );
+        }
+      }
+      day = day.add(const Duration(days: 1));
+    }
+    return samples;
   }
 
   @override

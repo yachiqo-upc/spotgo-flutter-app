@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import '../../domain/parking_rules.dart';
+import '../../domain/occupancy_report.dart';
 import '../models/guest_session.dart';
 import '../models/operational_alert.dart';
 import '../models/parking_snapshot.dart';
@@ -442,6 +443,84 @@ class RemoteParkingRepository implements ParkingRepository {
           .length,
       audit: const [],
       updatedAt: DateTime.now(),
+    );
+  }
+
+  /// Occupancy report of the facility for [range] (US08).
+  ///
+  /// Occupancy comes from the capacity snapshots of the tenant: the backend
+  /// stores one row per zone plus a row with a `null` zone for the whole
+  /// facility. Guest sessions, reservations and alerts are restricted to the
+  /// same period, so counters never mix ranges. The backend marks the
+  /// exceeded times with the `OVERSTAYED` reservation status and the
+  /// missed reservations with `NO_SHOW`.
+  @override
+  Future<OccupancyReport> fetchOccupancyReport(ReportRange range) async {
+    final tenantQuery = {'tenantId': _tenant['tenantId'] as String};
+    final groups = await Future.wait([
+      api.list('/capacity-snapshots', tenantQuery),
+      api.list('/guest-parking-sessions'),
+      api.list('/reservations'),
+      api.list('/occupancy-alerts', tenantQuery),
+      api.list('/capacity-alerts', tenantQuery),
+    ]);
+    final now = DateTime.now();
+    final (start, end) = range.interval(now);
+    bool inRange(DateTime? at) =>
+        at != null && !at.isBefore(start) && !at.isAfter(end);
+    DateTime? localDate(Object? value) => _date(value)?.toLocal();
+
+    final samples = <OccupancySample>[];
+    for (final row in groups[0]) {
+      final percentage = row['percentage'];
+      final observed = localDate(row['observedAt']);
+      if (!inRange(observed) || percentage is! num) continue;
+      final zoneId = row['zoneId'];
+      samples.add(
+        OccupancySample(
+          occupancy: percentage.toDouble() / 100,
+          at: observed!,
+          zoneId: zoneId is String ? zoneId : null,
+        ),
+      );
+    }
+
+    var completed = 0;
+    for (final row in groups[1]) {
+      if (row['status'] != 'CLOSED') continue;
+      final closedAt =
+          localDate(row['exitAt']) ?? localDate(row['entryAt']);
+      if (inRange(closedAt)) completed++;
+    }
+
+    var noShows = 0;
+    var overstays = 0;
+    for (final row in groups[2]) {
+      final status = row['status'];
+      if (status != 'NO_SHOW' && status != 'OVERSTAYED') continue;
+      if (!inRange(localDate(row['startAt']))) continue;
+      if (status == 'NO_SHOW') {
+        noShows++;
+      } else {
+        overstays++;
+      }
+    }
+
+    var incidents = 0;
+    for (final alerts in [groups[3], groups[4]]) {
+      for (final row in alerts) {
+        if (inRange(localDate(row['createdAt']))) incidents++;
+      }
+    }
+
+    return OccupancyReport.from(
+      range: range,
+      now: now,
+      samples: samples,
+      completedGuestSessions: completed,
+      noShows: noShows,
+      overstays: overstays,
+      incidents: incidents,
     );
   }
 

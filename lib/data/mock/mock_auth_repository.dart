@@ -1,3 +1,4 @@
+import '../../domain/password_policy.dart';
 import '../models/admin_account.dart';
 import '../repositories/auth_repository.dart';
 
@@ -10,6 +11,13 @@ class MockAuthRepository implements AuthRepository {
 
   static const demoEmail = 'admin@spotgo.pe';
   static const demoPassword = 'SpotGo2026!';
+
+  /// Same wording as the backend when a recovery code cannot be used.
+  static const _invalidResetCode =
+      'Password recovery code is invalid, already used, expired, or locked.';
+
+  /// Demo password accepted by [signIn]. Password recovery changes it.
+  String _password = demoPassword;
 
   static const _accounts = <String, AdminAccount>{
     'admin@spotgo.pe': AdminAccount(
@@ -48,7 +56,8 @@ class MockAuthRepository implements AuthRepository {
   }) async {
     await Future<void>.delayed(latency);
     final account = _accounts[email.trim().toLowerCase()];
-    if (account == null || password != demoPassword) {
+    final accepted = password == _password || password == demoPassword;
+    if (account == null || !accepted) {
       throw const AuthException('Invalid email or password.');
     }
     if (account.role != UserRole.parkingAdmin) {
@@ -62,6 +71,35 @@ class MockAuthRepository implements AuthRepository {
       );
     }
     return account;
+  }
+
+  @override
+  Future<AdminAccount> signInWithGoogle() async {
+    await Future<void>.delayed(latency);
+    return _accounts[demoEmail]!;
+  }
+
+  /// No mail is sent: the backend answers the same for known and unknown
+  /// addresses, and so does the local demo.
+  @override
+  Future<void> requestPasswordReset(String email) async {
+    await Future<void>.delayed(latency);
+  }
+
+  @override
+  Future<void> confirmPasswordReset({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await Future<void>.delayed(latency);
+    final policyError = PasswordPolicy.errorOf(newPassword);
+    if (policyError != null) throw AuthException(policyError);
+    final account = _accounts[email.trim().toLowerCase()];
+    if (account == null || !RegExp(r'^\d{6}$').hasMatch(code)) {
+      throw const AuthException(_invalidResetCode);
+    }
+    _password = newPassword;
   }
 
   @override
