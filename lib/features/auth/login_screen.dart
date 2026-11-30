@@ -42,20 +42,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showForgotPassword() {
-    showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const TrText('Forgot password?'),
-        content: const TrText(
-          'Parking Admin accounts are provisioned by SuperAdmin. '
-          'Ask your SuperAdmin to reset your access.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const TrText('OK'),
-          ),
-        ],
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            PasswordResetScreen(initialEmail: _emailController.text.trim()),
       ),
     );
   }
@@ -82,7 +72,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: SpotGoLogo(fontSize: 22),
                     ),
                     const SizedBox(height: 18),
-                    TrText('Parking Admin', style: theme.textTheme.headlineSmall),
+                    TrText(
+                      'Parking Admin',
+                      style: theme.textTheme.headlineSmall,
+                    ),
                     const SizedBox(height: 6),
                     TrText(
                       'Monitor occupancy, alerts, zones and guest sessions.',
@@ -127,7 +120,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         label: TrText('Password'),
                         hint: TrText('Enter your password'),
                         suffixIcon: IconButton(
-                          tooltip: context.tr(_obscure ? 'Show password' : 'Hide password'),
+                          tooltip: context.tr(
+                            _obscure ? 'Show password' : 'Hide password',
+                          ),
                           icon: Icon(
                             _obscure ? Icons.visibility_off : Icons.visibility,
                             color: AppColors.textSecondary,

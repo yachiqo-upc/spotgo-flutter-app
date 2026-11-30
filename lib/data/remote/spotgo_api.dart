@@ -1,7 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
@@ -204,46 +201,23 @@ class SpotGoApi {
     DioException error,
     ErrorInterceptorHandler handler,
   ) async {
-    final uri = baseUrl.replace(path: '/api/v1$path', queryParameters: query);
-    final request = await _http
-        .openUrl(method, uri)
-        .timeout(const Duration(seconds: 8));
-    request.followRedirects = false;
-    request.headers.set(
-      HttpHeaders.acceptHeader,
-      'application/json, image/png, image/jpeg',
-    );
-    if (token != null) {
-      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+    final request = error.requestOptions;
+    if (request.extra['spotgo.skipRefresh'] == true ||
+        request.extra['spotgo.auth'] != true ||
+        request.extra['spotgo.retried'] == true) {
+      if (request.extra['spotgo.retried'] == true) {
+        await _expireSession();
+      }
+      handler.reject(error);
+      return;
     }
-    if (body != null) {
-      request.headers.contentType = ContentType.json;
-      request.write(jsonEncode(body));
-    }
-    final response = await request.close().timeout(
-      const Duration(seconds: 12),
-      onTimeout: () {
-        request.abort();
-        throw TimeoutException('The SpotGo API did not respond.');
-      },
-    );
-    if (response.statusCode == 200 &&
-        (response.headers.contentType?.mimeType == "image/png" ||
-            response.headers.contentType?.mimeType == "image/jpeg")) {
-      return response
-          .fold(
-            BytesBuilder(copy: false),
-            (buffer, chunk) => buffer..add(chunk),
-          )
-          .then((buffer) => buffer.takeBytes())
-          .timeout(const Duration(seconds: 12));
-    }
-    final text = await utf8.decoder
-        .bind(response)
-        .join()
-        .timeout(const Duration(seconds: 12));
-    dynamic payload;
-    if (text.isNotEmpty) {
+
+    final observedVersion = _sessionVersion;
+    final requestToken = request.headers['Authorization'];
+    if (_accessToken != null && requestToken != 'Bearer $_accessToken') {
+      request
+        ..headers['Authorization'] = 'Bearer $_accessToken'
+        ..extra['spotgo.retried'] = true;
       try {
         handler.resolve(await _dio.fetch<dynamic>(request));
       } on DioException catch (retryError) {

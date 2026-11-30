@@ -53,6 +53,14 @@ abstract interface class ParkingRepository {
     required String actor,
   });
 
+  Future<OperationalAlert> updateAlert(
+    String alertId, {
+    required String classification,
+    required String action,
+    required bool actionCompleted,
+    required String actor,
+  });
+
   Future<void> uploadAlertEvidence({
     required String alertId,
     required List<int> bytes,

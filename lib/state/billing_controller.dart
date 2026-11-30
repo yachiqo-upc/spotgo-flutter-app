@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../core/utils/idempotency.dart';
 import '../data/models/additional_charge.dart';
 import '../data/models/billing_document.dart';
+import '../data/models/billing_document_details.dart';
 import '../data/models/billing_types.dart';
 import '../data/models/digital_payment.dart';
 import '../data/models/payment_token.dart';
@@ -29,6 +30,8 @@ class BillingController extends ChangeNotifier {
   List<Subscription> _subscriptions = const [];
   List<AdditionalCharge> _charges = const [];
   List<OutstandingBalance> _balances = const [];
+  List<BillingDocumentEntry>? _documents;
+  final Map<String, BillingDocumentDetails?> _documentDetailsCache = {};
   int _balanceCents = 0;
 
   bool get loading => _loading;
@@ -45,6 +48,7 @@ class BillingController extends ChangeNotifier {
   List<SubscriptionPlan> get plans => _plans;
   List<Subscription> get subscriptions => _subscriptions;
   List<AdditionalCharge> get charges => _charges;
+  List<BillingDocumentEntry>? get documents => _documents;
   bool hasBalanceForCharge(String chargeId) =>
       _balances.any((balance) => balance.chargeId == chargeId);
   int get balanceCents => _balanceCents;
@@ -80,6 +84,7 @@ class BillingController extends ChangeNotifier {
           _repository.listCharges(),
           _repository.listBalances(),
           _repository.totalBalanceCents(),
+          _listDocumentsIfSupported(),
         ]);
         _tokens = results[0] as List<PaymentToken>;
         _payments = results[1] as List<DigitalPayment>;
@@ -88,6 +93,9 @@ class BillingController extends ChangeNotifier {
         _charges = results[4] as List<AdditionalCharge>;
         _balances = results[5] as List<OutstandingBalance>;
         _balanceCents = results[6] as int;
+        _documents = results[7] as List<BillingDocumentEntry>?;
+        _documentDetailsCache.clear();
+        needsProfile = false;
         _loaded = true;
       } finally {
         _loading = false;
@@ -106,6 +114,7 @@ class BillingController extends ChangeNotifier {
         _repository.listCharges(),
         _repository.listBalances(),
         _repository.totalBalanceCents(),
+        _listDocumentsIfSupported(preserveWhenUnsupported: true),
       ]);
       _tokens = results[0] as List<PaymentToken>;
       _payments = results[1] as List<DigitalPayment>;
@@ -113,9 +122,45 @@ class BillingController extends ChangeNotifier {
       _charges = results[3] as List<AdditionalCharge>;
       _balances = results[4] as List<OutstandingBalance>;
       _balanceCents = results[5] as int;
+      _documents = results[6] as List<BillingDocumentEntry>?;
+      _documentDetailsCache.clear();
+      needsProfile = false;
       notifyListeners();
     }),
   );
+
+  Future<void> loadDocuments() => _quiet(
+    _run(() async {
+      _loading = true;
+      _error = null;
+      notifyListeners();
+      try {
+        final repository = _repository;
+        if (repository is! BillingDocumentsRepository) {
+          throw const BillingException(
+            'This BillingRepository does not support document listing.',
+          );
+        }
+        _documents = await (repository as BillingDocumentsRepository)
+            .listDocuments();
+        _documentDetailsCache.clear();
+        needsProfile = false;
+      } finally {
+        _loading = false;
+        notifyListeners();
+      }
+    }),
+  );
+
+  Future<List<BillingDocumentEntry>?> _listDocumentsIfSupported({
+    bool preserveWhenUnsupported = false,
+  }) {
+    final repository = _repository;
+    if (repository is BillingDocumentsRepository) {
+      return (repository as BillingDocumentsRepository).listDocuments();
+    }
+    return Future.value(preserveWhenUnsupported ? _documents : null);
+  }
 
   /// Awaits [action] and swallows its [BillingException]: `_run` already
   /// stored the message in [error].
@@ -227,6 +272,7 @@ class BillingController extends ChangeNotifier {
                 for (final p in _payments)
                   p.paymentId == payment.paymentId ? payment : p,
               ];
+        _documentDetailsCache.remove(payment.paymentId);
         notifyListeners();
         return payment;
       });
@@ -247,6 +293,14 @@ class BillingController extends ChangeNotifier {
         _clock().isBefore(deadline) &&
         !(shouldStop?.call() ?? false)) {
       await Future<void>.delayed(interval);
+      latest = await payment(paymentId);
+      onTick?.call(latest);
+    }
+    if (!_clock().isBefore(deadline) &&
+        !(shouldStop?.call() ?? false) &&
+        (latest.status == PaymentStatus.pending ||
+            latest.status == PaymentStatus.reconciliationRequired)) {
+      await reconcile(paymentId);
       latest = await payment(paymentId);
       onTick?.call(latest);
     }
@@ -333,6 +387,23 @@ class BillingController extends ChangeNotifier {
   Future<BillingDocument?> documentFor(String paymentId) =>
       _run(() => _repository.documentForPayment(paymentId));
 
+  Future<BillingDocumentDetails?> documentDetails(String paymentId) =>
+      _run(() async {
+        if (_documentDetailsCache.containsKey(paymentId)) {
+          return _documentDetailsCache[paymentId];
+        }
+        final repository = _repository;
+        if (repository is! BillingDocumentsRepository) {
+          throw const BillingException(
+            'This BillingRepository does not support document details.',
+          );
+        }
+        final details = await (repository as BillingDocumentsRepository)
+            .documentDetails(paymentId);
+        _documentDetailsCache[paymentId] = details;
+        return details;
+      });
+
   Future<BillingDocument> issueDocument({
     required String paymentId,
     required String documentType,
@@ -341,8 +412,8 @@ class BillingController extends ChangeNotifier {
     required String legalName,
     required String taxDataType,
     required String taxDataNumber,
-  }) => _run(
-    () => _repository.issueDocument(
+  }) => _run(() async {
+    final document = await _repository.issueDocument(
       paymentId: paymentId,
       documentType: documentType,
       documentNumber: documentNumber,
@@ -350,9 +421,18 @@ class BillingController extends ChangeNotifier {
       legalName: legalName,
       taxDataType: taxDataType,
       taxDataNumber: taxDataNumber,
-    ),
-  );
+    );
+    _documentDetailsCache.remove(paymentId);
+    _documents = null;
+    return document;
+  });
 
-  Future<BillingDocument> voidDocument(String documentId) =>
-      _run(() => _repository.voidDocument(documentId));
+  Future<BillingDocument> voidDocument(String documentId) => _run(() async {
+    final document = await _repository.voidDocument(documentId);
+    _documentDetailsCache.removeWhere(
+      (_, details) => details?.document.documentId == documentId,
+    );
+    _documents = null;
+    return document;
+  });
 }

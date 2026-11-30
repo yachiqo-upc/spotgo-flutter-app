@@ -5,6 +5,7 @@ import '../../domain/parking_rules.dart';
 import '../../core/utils/evidence_image.dart';
 import '../models/guest_session.dart';
 import '../models/monitoring.dart'
+    as monitoring
     show ResolutionClassification, SensorHealthEvent;
 import '../models/operational_alert.dart';
 import '../models/parking_snapshot.dart';
@@ -18,6 +19,9 @@ class RemoteParkingRepository implements ParkingRepository {
   RemoteParkingRepository(this.api);
   final SpotGoApi api;
 
+  static const _sensorHealthCacheDuration = Duration(seconds: 5);
+  final _sensorHealthCache = <String, _SpotSensorHealth>{};
+  DateTime? _sensorHealthSyncedAt;
   final _zones = <String, Json>{};
   final _spots = <String, ParkingSpot>{};
   final _guests = <String, GuestSession>{};
@@ -257,7 +261,7 @@ class RemoteParkingRepository implements ParkingRepository {
   Future<ParkingSnapshot> fetchSnapshot() async {
     final tenant = _tenant;
     final groups = await Future.wait([
-      api.list('/parking-zones', {'tenantId': _tenantId}),
+      api.list('/parking-zones'),
       api.list('/guest-parking-sessions'),
       api.list('/reservations'),
       api.list('/occupancy-sensors'),
@@ -276,10 +280,6 @@ class RemoteParkingRepository implements ParkingRepository {
     final zoneRows = groups[0];
     final guestRows = groups[1];
     final reservations = groups[2];
-    final sensors = _index(
-      groups[3].where((row) => row['status'] == 'ACTIVE'),
-      'spotId',
-    );
     final conflicts = _index(groups[6], 'conflictId');
     final openGuests = _index(
       guestRows.where((row) => row['status'] == 'OPEN'),
@@ -347,7 +347,7 @@ class RemoteParkingRepository implements ParkingRepository {
           final sensorState =
               sensorHealth[id] ??
               const _SpotSensorHealth(
-                health: SensorHealth.unknown,
+                health: SensorHealth.failed,
                 reason: '',
                 sensorId: null,
               );
@@ -410,16 +410,12 @@ class RemoteParkingRepository implements ParkingRepository {
             reservationStartAt: _date(root?['startAt']),
             reservationEndAt: _date(tail?['endAt']),
             sensorId: sensor?['sensorId'] as String? ?? '',
-            sensorHealth: sensor == null
-                ? SensorHealth.notAssigned
-                : occupancy == OccupancyStatus.unavailable
-                ? SensorHealth.failed
-                : SensorHealth.healthy,
+            sensorHealth: sensorState.health,
+            sensorHealthReason: sensorState.reason,
             lastReadingAt:
                 _date(sensor?['lastSeenAt']) ??
                 DateTime.fromMillisecondsSinceEpoch(0),
             bookable: state?['bookable'] == true,
-            operationalStatus: row['operationalStatus'] as String? ?? 'UNKNOWN',
             availabilityReason: state?['reason'] as String? ?? '',
             guestSessionId: openGuests[id]?['guestSessionId'] as String?,
           );
@@ -504,7 +500,7 @@ class RemoteParkingRepository implements ParkingRepository {
     for (final (sensorId, rows) in eventResults) {
       final currentEvents =
           rows
-              .map(SensorHealthEvent.fromJson)
+              .map(monitoring.SensorHealthEvent.fromJson)
               .where((event) => event.recoveredAt == null)
               .toList()
             ..sort(
@@ -520,7 +516,7 @@ class RemoteParkingRepository implements ParkingRepository {
             'healthy' => SensorHealth.healthy,
             'degraded' => SensorHealth.degraded,
             'failed' => SensorHealth.failed,
-            _ => SensorHealth.unknown,
+            _ => SensorHealth.failed,
           },
           reason: event.reason,
           sensorId: sensorId,
@@ -554,8 +550,8 @@ class RemoteParkingRepository implements ParkingRepository {
       final reason = observation['reason'] as String? ?? '';
       result[spotId] = _SpotSensorHealth(
         health: reason == 'NO_ACTIVE_SENSOR'
-            ? SensorHealth.noSensor
-            : SensorHealth.unknown,
+            ? SensorHealth.notAssigned
+            : SensorHealth.failed,
         reason: reason,
         sensorId: sensorsBySpot[spotId]?['sensorId'] as String?,
       );
@@ -577,12 +573,8 @@ class RemoteParkingRepository implements ParkingRepository {
     final existing = _zones[zone.id];
     final body = _zoneBody(zone, existing);
     final row = existing == null
-        ? await api.request(
-            '/parking-zones',
-            method: 'POST',
-            body: body,
-            query: {'tenantId': _tenantId},
-          ) as Json
+        ? await api.request('/parking-zones', method: 'POST', body: body)
+              as Json
         : await api.object(
             '/parking-zones/${zone.id}',
             method: 'PUT',
@@ -863,29 +855,35 @@ class RemoteParkingRepository implements ParkingRepository {
   @override
   Future<OperationalAlert> closeAlert(
     OperationalAlert alert, {
-    required ResolutionClassification classification,
+    required monitoring.ResolutionClassification classification,
     required String action,
     required String actor,
+  }) => updateAlert(
+    alert.id,
+    classification: classification.name,
+    action: action,
+    actionCompleted: true,
+    actor: actor,
+  );
+
+  @override
+  Future<OperationalAlert> updateAlert(
+    String alertId, {
+    required String classification,
+    required String action,
+    required bool actionCompleted,
+    required String actor,
   }) async {
-    final existing = _alerts[alert.id];
-    if (existing == null) {
+    final current = _alerts[alertId];
+    if (current == null) {
       throw const ParkingRuleException(
         'Alert not found. Refresh and try again.',
       );
     }
-    final capacity = existing.type == AlertType.highOccupancy;
-    if (existing.type == AlertType.spotMaintenance ||
-        existing.type == AlertType.spotProblem) {
-      final actionPath = actionCompleted ? 'close' : 'acknowledge';
-      return _spotReport(
-        await api.object(
-          '/spot-operations/reports/$alertId/$actionPath',
-          method: 'POST',
-          body: actionCompleted ? {'action': action.trim()} : {},
-        ),
-      );
+    if (current.status == AlertStatus.resolved) {
+      throw const ParkingRuleException('The alert is already resolved.');
     }
-    if (capacity && actionCompleted) {
+    if (current.type == AlertType.highOccupancy) {
       throw const ParkingRuleException(
         'Capacity alerts can only be acknowledged and resolve automatically.',
       );
@@ -896,52 +894,48 @@ class RemoteParkingRepository implements ParkingRepository {
         'Resolution action is required and must be at most 1000 characters.',
       );
     }
-    if (classification == ResolutionClassification.unknown) {
-      throw const ParkingRuleException('Choose a resolution classification.');
-    }
-    if (existing.status == AlertStatus.resolved) {
-      return existing;
-    }
-    final row = await api.object(
-      '$path/$alertId/${actionCompleted ? (existing.spotId != null ? 'resolve-incident' : 'close') : 'acknowledge'}',
+    final resolution = _classificationFromLabel(classification);
+    final manualReport =
+        current.type == AlertType.spotMaintenance ||
+        current.type == AlertType.spotProblem;
+    final path = manualReport
+        ? '/spot-operations/reports/$alertId'
+        : '/occupancy-alerts/${current.occupancyAlertId ?? alertId}';
+    final actionPath = actionCompleted
+        ? !manualReport && current.spotId != null
+              ? 'resolve-incident'
+              : 'close'
+        : 'acknowledge';
+    await api.request(
+      '$path/$actionPath',
       method: 'POST',
       body: actionCompleted
-          ? {
-              'resolutionClassification': switch (classification) {
-                'Unauthorized vehicle' => 'UNAUTHORIZED_OCCUPANCY',
-                'Spot reassigned' => 'RESERVATION_REASSIGNED',
-                'Sensor false positive' => 'FALSE_POSITIVE',
-                'Sensor offline' ||
-                'Power failure' ||
-                'Connectivity issue' ||
-                'Hardware damage' => 'SENSOR_RECOVERED',
-                _ => 'OTHER',
-              },
-              'resolutionAction':
-                  existing.type.category == AlertCategory.sensor &&
-                      classification != 'Other'
-                  ? '$classification — ${action.trim()}'
-                  : action.trim(),
-            }
+          ? manualReport
+                ? {'action': cleanAction}
+                : {
+                    'resolutionClassification': _classificationWire(resolution),
+                    'resolutionAction': cleanAction,
+                  }
           : {},
     );
-    final closed = current.copyWith(
-      status: AlertStatus.resolved,
-      classification: _classificationWire(classification),
+
+    final updated = current.copyWith(
+      status: actionCompleted ? AlertStatus.resolved : AlertStatus.monitoring,
+      classification: _classificationWire(resolution),
       actionTaken: cleanAction,
       history: [
         ...current.history,
         AlertEvent(
           at: DateTime.now(),
           actor: actor,
-          description:
-              'Resolved as "${_classificationWire(classification)}": '
-              '$cleanAction',
+          description: actionCompleted
+              ? 'Alert resolved: $cleanAction'
+              : 'Alert acknowledged and left open: $cleanAction',
         ),
       ],
     );
-    _alerts[alert.id] = closed;
-    return closed;
+    _alerts[alertId] = updated;
+    return updated;
   }
 
   @override
@@ -966,16 +960,38 @@ class RemoteParkingRepository implements ParkingRepository {
       api.bytes('/occupancy-alerts/$alertId/evidence');
 
   static String _classificationWire(
-    ResolutionClassification value,
+    monitoring.ResolutionClassification value,
   ) => switch (value) {
-    ResolutionClassification.unauthorizedOccupancy => 'UNAUTHORIZED_OCCUPANCY',
-    ResolutionClassification.reservationReassigned => 'RESERVATION_REASSIGNED',
-    ResolutionClassification.sensorRecovered => 'SENSOR_RECOVERED',
-    ResolutionClassification.falsePositive => 'FALSE_POSITIVE',
-    ResolutionClassification.other => 'OTHER',
-    ResolutionClassification.unknown => throw const ParkingRuleException(
-      'Choose a resolution classification.',
-    ),
+    monitoring.ResolutionClassification.unauthorizedOccupancy =>
+      'UNAUTHORIZED_OCCUPANCY',
+    monitoring.ResolutionClassification.reservationReassigned =>
+      'RESERVATION_REASSIGNED',
+    monitoring.ResolutionClassification.sensorRecovered => 'SENSOR_RECOVERED',
+    monitoring.ResolutionClassification.falsePositive => 'FALSE_POSITIVE',
+    monitoring.ResolutionClassification.other => 'OTHER',
+    monitoring.ResolutionClassification.unknown =>
+      throw const ParkingRuleException('Choose a resolution classification.'),
+  };
+
+  static monitoring.ResolutionClassification _classificationFromLabel(
+    String value,
+  ) => switch (value) {
+    'unauthorizedOccupancy' ||
+    'Unauthorized occupancy' ||
+    'Unauthorized vehicle' =>
+      monitoring.ResolutionClassification.unauthorizedOccupancy,
+    'reservationReassigned' || 'Reservation reassigned' || 'Spot reassigned' =>
+      monitoring.ResolutionClassification.reservationReassigned,
+    'sensorRecovered' ||
+    'Sensor recovered' ||
+    'Sensor offline' ||
+    'Power failure' ||
+    'Connectivity issue' ||
+    'Hardware damage' => monitoring.ResolutionClassification.sensorRecovered,
+    'falsePositive' || 'False positive' || 'Sensor false positive' =>
+      monitoring.ResolutionClassification.falsePositive,
+    'other' || 'Other' => monitoring.ResolutionClassification.other,
+    _ => monitoring.ResolutionClassification.unknown,
   };
 
   ParkingZone _zone(Json row, Json tenant) {

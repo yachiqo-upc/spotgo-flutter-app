@@ -54,7 +54,7 @@ abstract final class MockSeed {
         reservation: reservation,
         reservationCode: reservationCode,
         sensorId: noSensor ? '' : 'SEN-JP-${code.replaceAll('-', '')}',
-        sensorHealth: noSensor ? SensorHealth.noSensor : health,
+        sensorHealth: noSensor ? SensorHealth.notAssigned : health,
         lastReadingAt: health == SensorHealth.failed ? ago(38) : ago(0),
         bookable: bookable,
         availabilityReason: bookable

@@ -14,6 +14,9 @@ class AppScope extends InheritedWidget {
     super.key,
     required this.auth,
     required this.parkingRepository,
+    required this.billing,
+    required this.monitoring,
+    required this.reports,
     this.billingApi,
     required this.language,
     required this.changeLanguage,
@@ -22,6 +25,9 @@ class AppScope extends InheritedWidget {
 
   final AuthController auth;
   final ParkingRepository parkingRepository;
+  final BillingController billing;
+  final MonitoringController monitoring;
+  final ReportsController reports;
   final SpotGoApi? billingApi;
   final String language;
   final ValueChanged<String> changeLanguage;
@@ -36,6 +42,9 @@ class AppScope extends InheritedWidget {
   bool updateShouldNotify(AppScope oldWidget) =>
       auth != oldWidget.auth ||
       parkingRepository != oldWidget.parkingRepository ||
+      billing != oldWidget.billing ||
+      monitoring != oldWidget.monitoring ||
+      reports != oldWidget.reports ||
       billingApi != oldWidget.billingApi ||
       language != oldWidget.language;
 }

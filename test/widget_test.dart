@@ -3,13 +3,29 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:spotgo_mobile_app/app/spotgo_admin_app.dart';
 import 'package:spotgo_mobile_app/data/mock/mock_auth_repository.dart';
+import 'package:spotgo_mobile_app/data/mock/mock_billing_repository.dart';
 import 'package:spotgo_mobile_app/data/mock/mock_parking_repository.dart';
+import 'package:spotgo_mobile_app/data/models/billing_document_details.dart';
+import 'package:spotgo_mobile_app/data/repositories/billing_repository.dart';
 
 Widget buildApp() => SpotGoAdminApp(
   authRepository: MockAuthRepository(latency: Duration.zero),
   parkingRepository: MockParkingRepository(latency: Duration.zero),
+  billingRepository: _WidgetTestBillingRepository(),
   liveRefreshInterval: null,
 );
+
+class _WidgetTestBillingRepository extends MockBillingRepository
+    implements BillingDocumentsRepository {
+  _WidgetTestBillingRepository() : super(latency: Duration.zero);
+
+  @override
+  Future<List<BillingDocumentEntry>> listDocuments() async => const [];
+
+  @override
+  Future<BillingDocumentDetails?> documentDetails(String paymentId) async =>
+      null;
+}
 
 Future<void> signIn(
   WidgetTester tester, {

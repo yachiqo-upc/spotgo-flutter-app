@@ -4,8 +4,10 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/theme/app_theme.dart';
 import '../data/mock/mock_auth_repository.dart';
-import '../data/mock/mock_billing_repository.dart';
+import '../data/mock/mock_monitoring_repository.dart';
 import '../data/mock/mock_parking_repository.dart';
+import '../data/remote/remote_auth_repository.dart';
+import '../data/remote/remote_billing_repository.dart';
 import '../data/remote/spotgo_api.dart';
 import '../data/repositories/auth_repository.dart';
 import '../data/repositories/billing_repository.dart';
@@ -25,12 +27,16 @@ class SpotGoAdminApp extends StatefulWidget {
     super.key,
     this.authRepository,
     this.parkingRepository,
+    this.billingRepository,
+    this.monitoringRepository,
     this.billingApi,
     this.liveRefreshInterval = const Duration(seconds: 5),
   });
 
   final AuthRepository? authRepository;
   final ParkingRepository? parkingRepository;
+  final BillingRepository? billingRepository;
+  final MonitoringRepository? monitoringRepository;
   final SpotGoApi? billingApi;
 
   /// Polling period for live occupancy (US05 requires updates within 5 s).
@@ -51,7 +57,7 @@ class _SpotGoAdminAppState extends State<SpotGoAdminApp> {
   late final ParkingRepository _parkingRepository =
       widget.parkingRepository ?? MockParkingRepository();
   late final BillingController _billing = BillingController(
-    repository: widget.billingRepository ?? MockBillingRepository(),
+    repository: _resolveBillingRepository(),
   );
   late final MonitoringRepository _monitoringRepository =
       widget.monitoringRepository ?? MockMonitoringRepository();
@@ -65,6 +71,18 @@ class _SpotGoAdminAppState extends State<SpotGoAdminApp> {
     repository: _monitoringRepository,
   );
 
+  BillingRepository _resolveBillingRepository() {
+    final repository = widget.billingRepository;
+    if (repository != null) return repository;
+    final api = widget.billingApi;
+    if (api == null) {
+      throw StateError(
+        'Provide a BillingRepository or a SpotGoApi for remote billing.',
+      );
+    }
+    return RemoteBillingRepository(api);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -73,11 +91,6 @@ class _SpotGoAdminAppState extends State<SpotGoAdminApp> {
       repository.api.onSessionExpired = _auth.handleSessionExpired;
     }
     _auth.initialize();
-  }
-
-  @override
-  void initState() {
-    super.initState();
     _loadLanguage();
   }
 
@@ -137,6 +150,9 @@ class _SpotGoAdminAppState extends State<SpotGoAdminApp> {
     return AppScope(
       auth: _auth,
       parkingRepository: _parkingRepository,
+      billing: _billing,
+      monitoring: _monitoring,
+      reports: _reports,
       billingApi: widget.billingApi,
       language: _language,
       changeLanguage: _changeLanguage,

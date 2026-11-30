@@ -360,7 +360,6 @@ class MockParkingRepository implements ParkingRepository {
     }
 
     final conflictId = current.conflictId;
-    final healthEventId = current.healthEventId;
     if (current.alertType == MonitoringAlertKind.occupancyConflict &&
         conflictId != null) {
       if (_acknowledgedConflicts.add(conflictId)) {
@@ -375,15 +374,6 @@ class MockParkingRepository implements ParkingRepository {
           current,
           actor: actor,
           description: 'Conflict resolved',
-        );
-      }
-    } else if (current.alertType == MonitoringAlertKind.sensorFailure &&
-        healthEventId != null) {
-      if (_recoveredHealthEvents.add(healthEventId)) {
-        current = _appendAlertEvent(
-          current,
-          actor: actor,
-          description: 'Sensor health recovered',
         );
       }
     }
@@ -414,6 +404,87 @@ class MockParkingRepository implements ParkingRepository {
     );
     _replaceAlert(updated);
     _log(actor, 'Closed alert ${alert.id}', current.status.label, 'Resolved');
+    return updated;
+  }
+
+  @override
+  Future<OperationalAlert> updateAlert(
+    String alertId, {
+    required String classification,
+    required String action,
+    required bool actionCompleted,
+    required String actor,
+  }) async {
+    await _delay();
+    final current = _alerts.firstWhere(
+      (alert) => alert.id == alertId,
+      orElse: () => throw const ParkingRuleException('Alert not found'),
+    );
+    if (current.status == AlertStatus.resolved) {
+      throw const ParkingRuleException('The alert is already resolved.');
+    }
+    if (current.type == AlertType.highOccupancy) {
+      throw const ParkingRuleException(
+        'Capacity alerts can only be acknowledged and resolve automatically.',
+      );
+    }
+    final cleanAction = action.trim();
+    if (cleanAction.isEmpty || cleanAction.length > 1000) {
+      throw const ParkingRuleException(
+        'Resolution action is required and must be at most 1000 characters.',
+      );
+    }
+    final resolution = switch (classification) {
+      'unauthorizedOccupancy' ||
+      'Unauthorized occupancy' ||
+      'Unauthorized vehicle' => ResolutionClassification.unauthorizedOccupancy,
+      'reservationReassigned' ||
+      'Reservation reassigned' ||
+      'Spot reassigned' => ResolutionClassification.reservationReassigned,
+      'sensorRecovered' ||
+      'Sensor recovered' ||
+      'Sensor offline' ||
+      'Power failure' ||
+      'Connectivity issue' ||
+      'Hardware damage' => ResolutionClassification.sensorRecovered,
+      'falsePositive' ||
+      'False positive' ||
+      'Sensor false positive' => ResolutionClassification.falsePositive,
+      'other' || 'Other' => ResolutionClassification.other,
+      _ => ResolutionClassification.unknown,
+    };
+    if (resolution == ResolutionClassification.unknown) {
+      throw const ParkingRuleException('Choose a resolution classification.');
+    }
+    if (actionCompleted) {
+      return closeAlert(
+        current,
+        classification: resolution,
+        action: cleanAction,
+        actor: actor,
+      );
+    }
+
+    final updated = current.copyWith(
+      status: AlertStatus.monitoring,
+      classification: _classificationWire(resolution),
+      actionTaken: cleanAction,
+      history: [
+        ...current.history,
+        AlertEvent(
+          at: _clock(),
+          actor: actor,
+          description: 'Alert moved to Monitoring: $cleanAction',
+        ),
+      ],
+    );
+    _replaceAlert(updated);
+    _log(
+      actor,
+      'Reviewed alert ${current.id}',
+      current.status.label,
+      'Monitoring',
+    );
     return updated;
   }
 

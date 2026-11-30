@@ -1,5 +1,6 @@
 import '../models/additional_charge.dart';
 import '../models/billing_document.dart';
+import '../models/billing_document_details.dart';
 import '../models/digital_payment.dart';
 import '../models/payment_token.dart';
 import '../models/refund.dart';
@@ -21,8 +22,9 @@ class BillingException implements Exception {
   String toString() => message;
 }
 
-/// Contract for the Billing bounded context (contract §1.5, 30 endpoints).
-/// A REST implementation and an in-memory mock are interchangeable.
+/// Contract for the PARKING_ADMIN Billing reads built from DOC-01, PAY-01/02,
+/// TOK-01, REF-01, CHG-01 and BAL-01. PAY-03/04/06 are DRIVER-only and are not
+/// implemented here.
 abstract interface class BillingRepository {
   // ── Payment tokens (TOK-01…04) ────────────────────────────────────────
   Future<List<PaymentToken>> listTokens();
@@ -115,4 +117,42 @@ abstract interface class BillingRepository {
   });
 
   Future<BillingDocument> voidDocument(String documentId);
+}
+
+/// Read-only document details supported by remote PARKING_ADMIN repositories.
+/// Kept separate so existing repositories outside this scope remain source
+/// compatible.
+abstract interface class BillingDocumentsRepository {
+  /// Documents of this admin's approved payments, newest first. The
+  /// `/digital-payments` API is already scoped to the admin; driver receipts
+  /// are not included.
+  Future<List<BillingDocumentEntry>> listDocuments();
+
+  /// Returns `null` when DOC-01 answers 404 because this payment has no
+  /// document.
+  Future<BillingDocumentDetails?> documentDetails(String paymentId);
+}
+
+extension BillingRepositoryDocuments on BillingRepository {
+  Future<List<BillingDocumentEntry>> listDocuments() {
+    final repository = this;
+    if (repository is BillingDocumentsRepository) {
+      return (repository as BillingDocumentsRepository).listDocuments();
+    }
+    throw UnsupportedError(
+      'This BillingRepository does not support document listing.',
+    );
+  }
+
+  Future<BillingDocumentDetails?> documentDetails(String paymentId) {
+    final repository = this;
+    if (repository is BillingDocumentsRepository) {
+      return (repository as BillingDocumentsRepository).documentDetails(
+        paymentId,
+      );
+    }
+    throw UnsupportedError(
+      'This BillingRepository does not support document details.',
+    );
+  }
 }

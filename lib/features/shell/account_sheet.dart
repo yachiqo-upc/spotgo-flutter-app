@@ -4,7 +4,13 @@ import '../../app/app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/password_policy.dart';
 import '../../core/widgets/cards.dart';
+import '../../data/models/admin_account.dart';
+import '../../data/models/admin_profile.dart';
+import '../../data/models/admin_session.dart';
+import '../../data/remote/remote_parking_repository.dart';
 import '../../l10n/app_localizations.dart';
+import '../../data/repositories/auth_repository.dart';
+import '../../state/auth_controller.dart';
 
 Future<void> showAccountSheet(BuildContext context) {
   final auth = AppScope.of(context).auth;
@@ -60,6 +66,46 @@ Future<void> showAccountSheet(BuildContext context) {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                key: const Key('sign-out'),
+                icon: const Icon(Icons.logout),
+                label: const TrText('Sign out'),
+                onPressed: () async {
+                  Navigator.of(sheetContext).popUntil((route) => route.isFirst);
+                  await auth.signOut();
+                },
+              ),
+              const SizedBox(height: 12),
+              Builder(
+                builder: (context) {
+                  final scope = AppScope.of(context);
+                  return SectionCard(
+                    children: [
+                      const InfoRow(title: 'Language'),
+                      for (final (code, label) in const [
+                        ('en-US', 'English'),
+                        ('es-419', 'Español'),
+                      ])
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                          ),
+                          selected: scope.language == code,
+                          selectedColor: AppColors.primary,
+                          title: Text(label),
+                          trailing: Icon(
+                            scope.language == code
+                                ? Icons.radio_button_checked
+                                : Icons.radio_button_unchecked,
+                            size: 20,
+                          ),
+                          onTap: () => scope.changeLanguage(code),
+                        ),
+                    ],
+                  );
+                },
+              ),
               if (!isRemote) ...[
                 const SizedBox(height: 12),
                 const NoticeCard(
@@ -94,16 +140,6 @@ Future<void> showAccountSheet(BuildContext context) {
                 onPressed: () => _showSessions(sheetContext, auth),
                 icon: const Icon(Icons.devices_outlined),
                 label: const Text('Sessions'),
-              ),
-              const SizedBox(height: 8),
-              FilledButton.tonalIcon(
-                key: const Key('sign-out'),
-                icon: const Icon(Icons.logout),
-                label: const Text('Sign out'),
-                onPressed: () async {
-                  Navigator.of(sheetContext).popUntil((route) => route.isFirst);
-                  await auth.signOut();
-                },
               ),
             ],
           ),
@@ -205,30 +241,10 @@ class _ProfileDialogState extends State<_ProfileDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                const CircleAvatar(
-                  radius: 24,
-                  backgroundColor: AppColors.primaryMuted,
-                  child: Icon(Icons.person, color: AppColors.primary),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      TrText(
-                        account.fullName,
-                        style: Theme.of(sheetContext).textTheme.titleMedium,
-                      ),
-                      TrText(
-                        account.email,
-                        style: Theme.of(sheetContext).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            TextField(
+              key: const Key('profile-first-name'),
+              controller: _firstName,
+              decoration: const InputDecoration(labelText: 'First name'),
             ),
             TextField(
               key: const Key('profile-last-name'),
@@ -314,49 +330,40 @@ Future<void> _changePassword(BuildContext context, AuthController auth) async {
               onPressed: saving ? null : () => Navigator.pop(context, false),
               child: const Text('Cancel'),
             ),
-            const SizedBox(height: 14),
-            Builder(
-              builder: (context) {
-                final scope = AppScope.of(context);
-                return SectionCard(
-                  children: [
-                    const InfoRow(title: 'Language'),
-                    for (final (code, label) in const [
-                      ('en-US', 'English'),
-                      ('es-419', 'Español'),
-                    ])
-                      ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                        ),
-                        selected: scope.language == code,
-                        selectedColor: AppColors.primary,
-                        title: Text(label),
-                        trailing: Icon(
-                          scope.language == code
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          size: 20,
-                        ),
-                        onTap: () => scope.changeLanguage(code),
-                      ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              key: const Key('sign-out'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.danger,
-                side: const BorderSide(color: AppColors.danger),
-              ),
-              icon: const Icon(Icons.logout),
-              label: const TrText('Sign out'),
-              onPressed: () {
-                Navigator.of(sheetContext).popUntil((route) => route.isFirst);
-                auth.signOut();
-              },
+            FilledButton(
+              onPressed: saving || auth.retrySeconds > 0
+                  ? null
+                  : () async {
+                      if (newPassword.text != confirmPassword.text) {
+                        setState(() => error = 'Passwords do not match.');
+                        return;
+                      }
+                      final policyError = passwordPolicyError(newPassword.text);
+                      if (policyError != null) {
+                        setState(() => error = policyError);
+                        return;
+                      }
+                      setState(() {
+                        saving = true;
+                        error = null;
+                      });
+                      try {
+                        await auth.changePassword(
+                          currentPassword: currentPassword.text,
+                          newPassword: newPassword.text,
+                        );
+                        if (context.mounted) Navigator.pop(context, true);
+                      } on AuthException catch (exception) {
+                        if (context.mounted) {
+                          setState(() => error = exception.message);
+                        }
+                      } finally {
+                        if (context.mounted) setState(() => saving = false);
+                      }
+                    },
+              child: saving
+                  ? const CircularProgressIndicator()
+                  : const Text('Change'),
             ),
           ],
         ),

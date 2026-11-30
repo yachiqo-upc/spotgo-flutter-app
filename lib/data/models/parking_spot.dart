@@ -75,7 +75,6 @@ class ParkingSpot {
     required this.sensorHealth,
     required this.lastReadingAt,
     this.bookable = true,
-    this.operationalStatus = 'ACTIVE',
     this.availabilityReason = '',
     this.sensorHealthReason = '',
     this.reservationCode,
@@ -103,7 +102,6 @@ class ParkingSpot {
   final SensorHealth sensorHealth;
   final DateTime lastReadingAt;
   final bool bookable;
-  final String operationalStatus;
   final String availabilityReason;
   final String sensorHealthReason;
   final String? guestSessionId;
@@ -223,7 +221,6 @@ class ParkingSpot {
   }) {
     return ParkingSpot(
       id: id,
-      operationalStatus: operationalStatus,
       code: code,
       zoneId: zoneId ?? this.zoneId,
       type: type,

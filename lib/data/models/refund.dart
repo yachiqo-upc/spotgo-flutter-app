@@ -34,7 +34,10 @@ class Refund {
     reason: row['reason'] as String? ?? '',
     status: RefundStatus.parse(row['status']),
     providerOperationRef: row['providerOperationRef'] as String?,
-    requestedAt: DateTime.parse(row['requestedAt'] as String),
+    requestedAt: DateTime.parse(
+      (row['requestedAt'] ?? row['createdAt']) as String? ??
+          '1970-01-01T00:00:00.000Z',
+    ),
     completedAt: row['completedAt'] is String
         ? DateTime.parse(row['completedAt'] as String)
         : null,

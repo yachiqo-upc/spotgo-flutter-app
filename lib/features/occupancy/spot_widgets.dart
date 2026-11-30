@@ -517,16 +517,9 @@ class SpotTile extends StatelessWidget {
                         style: TextStyle(color: foreground, fontSize: 10.5),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: foreground, fontSize: 10.5),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
@@ -548,8 +541,7 @@ class SpotStateTable extends StatelessWidget {
         : 'Not bookable · ${spot.availabilityReasonLabel}';
     final sensorDetails = [
       if (spot.sensorId.isNotEmpty) spot.sensorId,
-      if (spot.sensorHealthReasonLabel.isNotEmpty)
-        spot.sensorHealthReasonLabel,
+      if (spot.sensorHealthReasonLabel.isNotEmpty) spot.sensorHealthReasonLabel,
     ].join(' · ');
     return SectionCard(
       children: [
@@ -564,6 +556,11 @@ class SpotStateTable extends StatelessWidget {
           title: 'Sensor',
           subtitle: sensorDetails.isEmpty ? '—' : sensorDetails,
           trailing: spot.sensorHealth.label,
+        ),
+        InfoRow(
+          title: 'Availability',
+          subtitle: spot.availabilityReasonLabel,
+          trailing: availabilityLabel,
         ),
       ],
     );

@@ -156,6 +156,28 @@ class AdminController extends ChangeNotifier {
     }
   }
 
+  Future<OperationalAlert> updateAlert(
+    String alertId, {
+    required String classification,
+    required String action,
+    required bool actionCompleted,
+  }) async {
+    try {
+      final result = await _repository.updateAlert(
+        alertId,
+        classification: classification,
+        action: action,
+        actionCompleted: actionCompleted,
+        actor: account.fullName,
+      );
+      await refresh();
+      return result;
+    } catch (_) {
+      await refresh();
+      rethrow;
+    }
+  }
+
   Future<void> uploadAlertEvidence({
     required String alertId,
     required List<int> bytes,

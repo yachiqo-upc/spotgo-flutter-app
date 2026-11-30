@@ -15,10 +15,6 @@ import '../../data/models/employee_assignment.dart';
 import '../../data/models/operational_alert.dart';
 import '../../data/remote/remote_parking_repository.dart';
 import '../../domain/parking_rules.dart';
-import '../../data/models/monitoring.dart';
-import '../../data/repositories/monitoring_repository.dart';
-import '../../state/monitoring_controller.dart';
-import '../billing/plans_screen.dart';
 import '../guests/new_guest_session_screen.dart';
 import '../alerts/alert_detail_screen.dart';
 import '../alerts/alert_widgets.dart';
@@ -224,78 +220,6 @@ class _OccupancyScreenState extends State<OccupancyScreen> {
     );
   }
 
-  Future<void> _monitorAction(Future<Object?> Function() action) async {
-    try {
-      await action();
-    } on MonitoringException {
-      if (mounted) setState(() {});
-    }
-  }
-
-  Future<void> _closeAlert(
-    MonitoringController monitoring,
-    OccupancyAlert alert,
-  ) async {
-    final actionController = TextEditingController();
-    final action = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Close occupancy alert'),
-        content: TextField(
-          controller: actionController,
-          maxLength: 1000,
-          decoration: const InputDecoration(labelText: 'Resolution action'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, actionController.text),
-            child: const Text('Close alert'),
-          ),
-        ],
-      ),
-    );
-    actionController.dispose();
-    if (action == null || action.trim().isEmpty) return;
-    await _monitorAction(
-      () => monitoring.closeAlert(
-        alertId: alert.alertId,
-        classification: ResolutionClassification.other,
-        action: action,
-      ),
-    );
-  }
-
-  Future<void> _showEvidence(
-    MonitoringController monitoring,
-    OccupancyAlert alert,
-  ) async {
-    try {
-      final bytes = await monitoring.evidence(alert.alertId);
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Alert evidence'),
-          content: Image.memory(bytes, fit: BoxFit.contain),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      );
-    } on MonitoringException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.message)));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final admin = AdminScope.of(context);
@@ -378,33 +302,9 @@ class _OccupancyScreenState extends State<OccupancyScreen> {
                     borderRadius: BorderRadius.circular(28),
                     borderSide: BorderSide.none,
                   ),
-                  TextField(
-                    key: const Key('spot-search'),
-                    controller: _searchController,
-                    onChanged: (value) => setState(() => _query = value.trim()),
-                    textInputAction: TextInputAction.search,
-                    decoration: InputDecoration(
-                      hintText: 'Search parking spot',
-                      prefixIcon: const Icon(Icons.search),
-                      suffixIcon: _query.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Clear search',
-                              icon: const Icon(Icons.close),
-                              onPressed: () {
-                                _searchController.clear();
-                                setState(() => _query = '');
-                              },
-                            ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(28),
-                        borderSide: BorderSide.none,
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(28),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(28),
+                    borderSide: BorderSide.none,
                   ),
                 ),
               ),
@@ -551,10 +451,10 @@ class _OccupancyScreenState extends State<OccupancyScreen> {
                 updatedAt: updatedAt,
                 stale: admin.error != null,
               ),
-            ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

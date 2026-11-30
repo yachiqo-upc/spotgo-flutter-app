@@ -1,4 +1,7 @@
 import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
+
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -15,7 +18,9 @@ import '../../core/widgets/page_layout.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../data/models/operational_alert.dart';
+import '../../data/models/monitoring.dart' show ResolutionClassification;
 import '../../data/models/parking_spot.dart';
+import '../../data/repositories/monitoring_repository.dart';
 import '../../domain/parking_rules.dart';
 import '../../state/admin_controller.dart';
 import 'alert_widgets.dart';
@@ -36,12 +41,14 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
   String? _error;
   String? _evidenceError;
   Uint8List? _evidenceBytes;
+  ResolutionClassification _classification = ResolutionClassification.other;
   bool _saving = false;
   bool _retryable = false;
   bool _acknowledgingCapacity = false;
   bool _uploadingEvidence = false;
   bool _loadingEvidence = false;
   bool _initialized = false;
+  bool _actionCompleted = false;
 
   @override
   void didChangeDependencies() {
@@ -70,9 +77,7 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
     if (_saving || !alert.isPending) return;
     final manual = _isManualReport(alert);
     final resolved = _hasDirectResolution(alert) || _actionCompleted;
-    if (resolved && _formKey.currentState?.validate() != true) {
-      return;
-    }
+    if (_formKey.currentState?.validate() != true) return;
     if (resolved &&
         (alert.occupancyAlertId != null || !manual && alert.spotId != null)) {
       final confirmed = await showDialog<bool>(
@@ -102,11 +107,12 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
     setState(() {
       _saving = true;
       _error = null;
+      _retryable = false;
     });
     try {
       final updated = await admin.updateAlert(
         alert.id,
-        classification: 'Other',
+        classification: _classification.name,
         action: _actionController.text.trim(),
         actionCompleted: resolved,
       );
@@ -135,9 +141,9 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
         }
         return;
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: TrText('Alert reviewed and left open.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: TrText('Alert reviewed and left open.')),
+      );
       Navigator.of(context).pop();
     } on ParkingRuleException catch (error) {
       if (!mounted) return;
@@ -317,26 +323,61 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
                           const SizedBox(height: 14),
                         ],
                         const SectionTitle('Resolution'),
-                        if (_hasDirectResolution(alert) || _actionCompleted)
-                          Form(
-                            key: _formKey,
-                            child: TextFormField(
-                              key: const Key('alert-action'),
-                              controller: _actionController,
-                              decoration: const InputDecoration(
-                                label: TrText('Action taken'),
-                                hint: TrText('Describe what you did'),
+                        Form(
+                          key: _formKey,
+                          child: Column(
+                            children: [
+                              DropdownButtonFormField<ResolutionClassification>(
+                                key: const Key('alert-classification'),
+                                isExpanded: true,
+                                initialValue: _classification,
+                                decoration: const InputDecoration(
+                                  label: TrText('Resolution classification'),
+                                ),
+                                items: [
+                                  for (final value
+                                      in ResolutionClassification.values.where(
+                                        (value) =>
+                                            value !=
+                                            ResolutionClassification.unknown,
+                                      ))
+                                    DropdownMenuItem(
+                                      value: value,
+                                      child: TrText(
+                                        _classificationLabel(value),
+                                      ),
+                                    ),
+                                ],
+                                onChanged: _saving
+                                    ? null
+                                    : (value) {
+                                        if (value != null) {
+                                          setState(
+                                            () => _classification = value,
+                                          );
+                                        }
+                                      },
                               ),
-                              minLines: 2,
-                              maxLines: 4,
-                              textCapitalization: TextCapitalization.sentences,
-                              validator: (value) =>
-                                  (value ?? '').trim().length <
-                                      ParkingRules.minActionLength
-                                  ? 'Describe the action taken (at least 5 characters)'
-                                  : null,
-                            ),
+                              TextFormField(
+                                key: const Key('alert-action'),
+                                controller: _actionController,
+                                decoration: const InputDecoration(
+                                  label: TrText('Action taken'),
+                                  hint: TrText('Describe what you did'),
+                                ),
+                                minLines: 2,
+                                maxLines: 4,
+                                textCapitalization:
+                                    TextCapitalization.sentences,
+                                validator: (value) =>
+                                    (value ?? '').trim().length <
+                                        ParkingRules.minActionLength
+                                    ? 'Describe the action taken (at least 5 characters)'
+                                    : null,
+                              ),
+                            ],
                           ),
+                        ),
                         const SizedBox(height: 14),
                         if (!_hasDirectResolution(alert)) ...[
                           Wrap(
@@ -378,6 +419,22 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
                             _error!,
                             style: const TextStyle(color: AppColors.danger),
                           ),
+                          if (_retryable)
+                            TextButton.icon(
+                              onPressed: _saving
+                                  ? null
+                                  : () async {
+                                      await admin.refresh();
+                                      if (mounted) {
+                                        setState(() {
+                                          _error = null;
+                                          _retryable = false;
+                                        });
+                                      }
+                                    },
+                              icon: const Icon(Icons.refresh),
+                              label: const TrText('Refresh and try again'),
+                            ),
                         ],
                         const SizedBox(height: 14),
                         FilledButton(
