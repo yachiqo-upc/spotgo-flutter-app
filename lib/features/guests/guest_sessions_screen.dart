@@ -1,3 +1,4 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/admin_navigation.dart';
@@ -81,7 +82,7 @@ class _GuestSessionsScreenState extends State<GuestSessionsScreen> {
                 key: const Key('guest-new'),
                 onPressed: () =>
                     pushAdminPage<void>(context, const NewGuestSessionScreen()),
-                child: const Text('New guest session'),
+                child: const TrText('New guest session'),
               ),
               const SizedBox(height: 14),
               if (sessions.isEmpty)
@@ -152,7 +153,7 @@ class _SegmentedTabs extends StatelessWidget {
                           ),
                           const SizedBox(width: 6),
                         ],
-                        Text(
+                        TrText(
                           tab.label,
                           style: TextStyle(
                             color: tab == selected
@@ -205,7 +206,7 @@ class _GuestSessionCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
+                    child: TrText(
                       session.plate,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
@@ -214,12 +215,12 @@ class _GuestSessionCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
-              Text(
+              TrText(
                 '${admin.facilityName} · Spot ${session.spotCode}',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 4),
-              Text(timing, style: Theme.of(context).textTheme.bodySmall),
+              TrText(timing, style: Theme.of(context).textTheme.bodySmall),
             ],
           ),
         ),

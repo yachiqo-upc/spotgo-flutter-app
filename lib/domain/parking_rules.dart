@@ -35,8 +35,7 @@ abstract final class ParkingRules {
     return null;
   }
 
-  /// Amount for a guest session charged by billing fractions. At least one
-  /// fraction is charged once the session starts.
+  /// Amount proportional to the elapsed time, rounded to cents.
   static double guestAmount({
     required DateTime entryAt,
     required DateTime exitAt,
@@ -46,11 +45,8 @@ abstract final class ParkingRules {
     if (billingFractionMinutes <= 0) {
       throw const ParkingRuleException('Billing fraction must be positive');
     }
-    final minutes = exitAt.difference(entryAt).inSeconds / 60;
-    final fractions = minutes <= 0
-        ? 1
-        : (minutes / billingFractionMinutes).ceil();
-    final amount = fractions * billingFractionMinutes / 60 * ratePerHour;
+    final minutes = exitAt.difference(entryAt).inMilliseconds / 60000;
+    final amount = minutes <= 0 ? 0 : minutes / 60 * ratePerHour;
     return (amount * 100).roundToDouble() / 100;
   }
 

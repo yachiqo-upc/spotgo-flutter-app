@@ -1,18 +1,23 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
+import '../../app/admin_navigation.dart';
 import '../../app/app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/cards.dart';
+import '../../core/widgets/action_notice_sheet.dart';
 import '../../core/widgets/choice_chip_bar.dart';
 import '../../core/widgets/page_layout.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../data/models/operational_alert.dart';
+import '../../data/models/parking_spot.dart';
 import '../../domain/parking_rules.dart';
 import '../../state/admin_controller.dart';
 import 'alert_widgets.dart';
+import '../occupancy/spot_report_screen.dart';
 
 class AlertDetailScreen extends StatefulWidget {
   const AlertDetailScreen({super.key, required this.alertId});
@@ -26,7 +31,6 @@ class AlertDetailScreen extends StatefulWidget {
 class _AlertDetailScreenState extends State<AlertDetailScreen> {
   final _formKey = GlobalKey<FormState>();
   final _actionController = TextEditingController();
-  String? _classification;
   String? _error;
   bool _actionCompleted = false;
   bool _saving = false;
@@ -38,7 +42,6 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
     if (_initialized) return;
     final alert = AdminScope.of(context).alertById(widget.alertId);
     if (alert == null) return;
-    _classification = alert.classification;
     _actionController.text = alert.actionTaken ?? '';
     _initialized = true;
   }
@@ -49,50 +52,44 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
     super.dispose();
   }
 
-  Future<void> _changeClassification(OperationalAlert alert) async {
-    final selected = await showModalBottomSheet<String>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Incident classification',
-                    style: Theme.of(sheetContext).textTheme.titleMedium,
-                  ),
-                ),
-              ),
-              for (final option in alert.type.classifications)
-                ListTile(
-                  title: Text(option),
-                  selected: option == _classification,
-                  selectedColor: AppColors.primary,
-                  onTap: () => Navigator.of(sheetContext).pop(option),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!context.mounted || selected == null) return;
-    setState(() {
-      _classification = selected;
-      _error = null;
-    });
-  }
+  bool _isManualReport(OperationalAlert alert) =>
+      alert.type == AlertType.spotMaintenance ||
+      alert.type == AlertType.spotProblem;
+
+  bool _hasDirectResolution(OperationalAlert alert) =>
+      _isManualReport(alert) || alert.spotId != null;
 
   Future<void> _submit(AdminController admin, OperationalAlert alert) async {
     if (_saving || !alert.isPending) return;
-    if (!_formKey.currentState!.validate()) return;
-    if (_classification == null || _classification!.isEmpty) {
-      setState(() => _error = 'Select the incident classification');
+    final manual = _isManualReport(alert);
+    final resolved = _hasDirectResolution(alert) || _actionCompleted;
+    if (resolved && _formKey.currentState?.validate() != true) {
       return;
+    }
+    if (resolved &&
+        (alert.occupancyAlertId != null || !manual && alert.spotId != null)) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const TrText('Confirm resolution'),
+          content: TrText(
+            alert.sensorOrigin
+                ? 'Confirm that you verified the sensor is working again.'
+                : 'Confirm that the occupancy issue has been handled.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const TrText('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const TrText('Confirm'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
     }
 
     setState(() {
@@ -100,22 +97,40 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
       _error = null;
     });
     try {
-      await admin.updateAlert(
+      final updated = await admin.updateAlert(
         alert.id,
-        classification: _classification!,
+        classification: 'Other',
         action: _actionController.text.trim(),
-        actionCompleted: _actionCompleted,
+        actionCompleted: resolved,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _actionCompleted
-                ? 'Alert resolved. History updated.'
-                : 'Alert saved as monitoring.',
+      if (resolved) {
+        final back = await showActionNoticeSheet(
+          context,
+          title: 'Alert marked as resolved',
+          message: 'The incident was reviewed and marked as resolved.',
+          status: 'Alert resolved',
+          statusColor: AppColors.success,
+          action: 'Back to alerts',
+          detail: SectionCard(
+            children: [
+              InfoRow(title: alert.title, subtitle: alert.description),
+              if (updated.actionTaken case final action?)
+                InfoRow(title: 'Action taken', subtitle: action),
+            ],
           ),
-        ),
-      );
+        );
+        if (!mounted) return;
+        if (back == true) {
+          Navigator.of(context).pop();
+        } else {
+          setState(() => _saving = false);
+        }
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: TrText('Alert reviewed and left open.')));
       Navigator.of(context).pop();
     } on ParkingRuleException catch (error) {
       if (!mounted) return;
@@ -136,8 +151,9 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
   Widget build(BuildContext context) {
     final admin = AdminScope.of(context);
     final alert = admin.alertById(widget.alertId);
+    final spot = admin.spotById(alert?.spotId ?? '');
     return Scaffold(
-      appBar: AppBar(title: const Text('Alert detail')),
+      appBar: AppBar(title: const TrText('Alert detail')),
       body: alert == null
           ? const Center(
               child: EmptyView(
@@ -155,58 +171,91 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
                       const SizedBox(height: 14),
                       _details(admin, alert),
                       const SizedBox(height: 14),
+                      if (_isManualReport(alert) ||
+                          alert.type.category == AlertCategory.sensor) ...[
+                        NoticeCard(message: alert.description),
+                        const SizedBox(height: 14),
+                      ],
                       if (alert.isPending) ...[
-                        _classificationCard(alert),
-                        const SectionTitle('Resolution'),
-                        Form(
-                          key: _formKey,
-                          child: TextFormField(
-                            key: const Key('alert-action'),
-                            controller: _actionController,
-                            decoration: const InputDecoration(
-                              labelText: 'Action taken',
-                              hintText: 'Describe what you did',
-                            ),
-                            minLines: 2,
-                            maxLines: 4,
-                            textCapitalization: TextCapitalization.sentences,
-                            validator: (value) =>
-                                (value ?? '').trim().length <
-                                    ParkingRules.minActionLength
-                                ? 'Describe the action taken (at least 5 characters)'
-                                : null,
+                        if (alert.type == AlertType.spotMaintenance)
+                          InfoRow(
+                            title: 'Assigned worker',
+                            subtitle: alert.assignedWorker ?? '—',
                           ),
-                        ),
-                        const SizedBox(height: 14),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            SelectableChip(
-                              label: 'Monitoring',
-                              selected: !_actionCompleted,
-                              enabled: !_saving,
-                              onTap: () =>
-                                  setState(() => _actionCompleted = false),
+                        if (alert.type != AlertType.spotMaintenance &&
+                            spot != null &&
+                            spot.operationalStatus ==
+                                SpotOperationalStatus.active) ...[
+                          OutlinedButton(
+                            onPressed: _saving
+                                ? null
+                                : () => pushAdminPage<void>(
+                                    context,
+                                    SpotReportScreen(spot: spot, report: alert),
+                                  ),
+                            child: const TrText('Start maintenance'),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        const SectionTitle('Resolution'),
+                        if (_hasDirectResolution(alert) || _actionCompleted)
+                          Form(
+                            key: _formKey,
+                            child: TextFormField(
+                              key: const Key('alert-action'),
+                              controller: _actionController,
+                              decoration: const InputDecoration(
+                                label: TrText('Action taken'),
+                                hint: TrText('Describe what you did'),
+                              ),
+                              minLines: 2,
+                              maxLines: 4,
+                              textCapitalization: TextCapitalization.sentences,
+                              validator: (value) =>
+                                  (value ?? '').trim().length <
+                                      ParkingRules.minActionLength
+                                  ? 'Describe the action taken (at least 5 characters)'
+                                  : null,
                             ),
-                            SelectableChip(
-                              label: 'Resolved',
-                              selected: _actionCompleted,
-                              enabled: !_saving,
-                              onTap: () =>
-                                  setState(() => _actionCompleted = true),
-                            ),
-                          ],
-                        ),
+                          ),
                         const SizedBox(height: 14),
-                        const NoticeCard(
-                          message:
-                              'Resolve this alert only after the required '
-                              'action is completed. Monitoring keeps it pending.',
-                        ),
+                        if (!_hasDirectResolution(alert)) ...[
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              SelectableChip(
+                                label: 'Reviewed',
+                                selected: !_actionCompleted,
+                                enabled: !_saving,
+                                onTap: () =>
+                                    setState(() => _actionCompleted = false),
+                              ),
+                              SelectableChip(
+                                label: 'Resolved',
+                                selected: _actionCompleted,
+                                enabled: !_saving,
+                                onTap: () =>
+                                    setState(() => _actionCompleted = true),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          const NoticeCard(
+                            message:
+                                'Marking this alert as reviewed records that you saw it. '
+                                'It stays open until the issue is resolved.',
+                          ),
+                        ],
+                        if (!_isManualReport(alert) && alert.spotId != null)
+                          NoticeCard(
+                            message: alert.sensorOrigin
+                                ? 'Mark as resolved after verifying the sensor has recovered.'
+                                : 'Mark as resolved after handling the occupancy issue at the spot.',
+                          ),
                         if (_error != null) ...[
                           const SizedBox(height: 12),
-                          Text(
+                          TrText(
                             _error!,
                             style: const TextStyle(color: AppColors.danger),
                           ),
@@ -226,20 +275,17 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
                                     color: AppColors.onPrimary,
                                   ),
                                 )
-                              : Text(
-                                  _actionCompleted
+                              : TrText(
+                                  _hasDirectResolution(alert) ||
+                                          _actionCompleted
                                       ? 'Mark alert as resolved'
-                                      : 'Save as monitoring',
+                                      : 'Mark as reviewed',
                                 ),
                         ),
                       ] else ...[
                         const SectionTitle('Resolution'),
                         SectionCard(
                           children: [
-                            InfoRow(
-                              title: 'Classification',
-                              subtitle: alert.classification ?? '—',
-                            ),
                             InfoRow(
                               title: 'Action taken',
                               subtitle: alert.actionTaken ?? '—',
@@ -282,7 +328,7 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: TrText(
               alert.title,
               style: Theme.of(context).textTheme.titleMedium,
             ),
@@ -315,39 +361,6 @@ class _AlertDetailScreenState extends State<AlertDetailScreen> {
           trailing: Formatters.relative(alert.detectedAt, admin.now),
         ),
       ],
-    );
-  }
-
-  Widget _classificationCard(OperationalAlert alert) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceAlt,
-        borderRadius: BorderRadius.circular(AppTheme.radius),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            alert.title,
-            style: const TextStyle(
-              color: AppColors.primary,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _classification ?? 'No classification selected',
-            style: const TextStyle(color: AppColors.textSecondary),
-          ),
-          TextButton(
-            key: const Key('alert-change-classification'),
-            onPressed: _saving ? null : () => _changeClassification(alert),
-            child: const Text('Change classification'),
-          ),
-        ],
-      ),
     );
   }
 }

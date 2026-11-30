@@ -6,6 +6,7 @@ import '../data/models/operational_alert.dart';
 import '../data/models/parking_snapshot.dart';
 import '../data/models/parking_spot.dart';
 import '../data/models/parking_zone.dart';
+import '../data/remote/remote_parking_repository.dart';
 import '../data/repositories/parking_repository.dart';
 import '../domain/parking_rules.dart';
 
@@ -26,10 +27,14 @@ class AdminController extends ChangeNotifier {
   bool _loading = false;
   String? _error;
   bool _disposed = false;
+  Future<void>? _refreshInFlight;
 
   ParkingSnapshot? get snapshot => _snapshot;
   bool get loading => _loading;
   String? get error => _error;
+  RemoteParkingRepository? get liveParking =>
+      _repository is RemoteParkingRepository ? _repository : null;
+  bool get usesLiveData => liveParking != null;
   bool get hasData => _snapshot != null;
   DateTime get now => _clock();
 
@@ -49,7 +54,9 @@ class AdminController extends ChangeNotifier {
   double get occupancyRatio => ParkingRules.occupancyRatio(spots);
   int get physicallyOccupied => ParkingRules.physicallyOccupied(spots);
   int get onlineSensors => spots.where((s) => s.sensorReliable).length;
-  int get offlineSensors => totalSpots - onlineSensors;
+  int get offlineSensors =>
+      spots.where((s) => s.hasSensor && !s.sensorReliable).length;
+  int get spotsWithoutSensor => spots.where((s) => !s.hasSensor).length;
   int get activeReservations =>
       spots.where((s) => s.reservation != ReservationState.none).length;
   int get openGuestSessions => guestSessions.where((s) => !s.isClosed).length;
@@ -85,7 +92,16 @@ class AdminController extends ChangeNotifier {
   }
 
   /// Reloads without hiding the current data (pull to refresh, live updates).
-  Future<void> refresh() async {
+  Future<void> refresh() => _refreshInFlight ??= _refresh().whenComplete(
+    () => _refreshInFlight = null,
+  );
+
+  Future<void> refreshAfterChange() async {
+    await _refreshInFlight;
+    if (!_disposed) await refresh();
+  }
+
+  Future<void> _refresh() async {
     try {
       _snapshot = await _repository.fetchSnapshot();
       _error = null;
@@ -138,7 +154,7 @@ class AdminController extends ChangeNotifier {
   /// rethrown as [ParkingRuleException] so forms can show them.
   Future<T> _mutate<T>(Future<T> Function() action) async {
     final result = await action();
-    await refresh();
+    await refreshAfterChange();
     return result;
   }
 

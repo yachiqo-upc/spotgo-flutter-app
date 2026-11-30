@@ -1,8 +1,19 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
 
-enum BadgeTone { success, warning, danger, info, neutral }
+enum BadgeTone {
+  success,
+  warning,
+  danger,
+  info,
+  neutral,
+  reserved,
+  critical,
+  plain,
+  employee,
+}
 
 extension BadgeToneColors on BadgeTone {
   Color get foreground => switch (this) {
@@ -11,6 +22,10 @@ extension BadgeToneColors on BadgeTone {
     BadgeTone.danger => AppColors.danger,
     BadgeTone.info => AppColors.info,
     BadgeTone.neutral => AppColors.textSecondary,
+    BadgeTone.reserved => AppColors.spotReserved,
+    BadgeTone.critical => const Color(0xFFFFA1AC),
+    BadgeTone.plain => AppColors.textPrimary,
+    BadgeTone.employee => const Color(0xFF5DD6D0),
   };
 
   Color get background => switch (this) {
@@ -19,6 +34,10 @@ extension BadgeToneColors on BadgeTone {
     BadgeTone.danger => AppColors.dangerMuted,
     BadgeTone.info => AppColors.infoMuted,
     BadgeTone.neutral => AppColors.surfaceAlt,
+    BadgeTone.reserved => const Color(0xFF302744),
+    BadgeTone.critical => const Color(0xFF692537),
+    BadgeTone.plain => AppColors.surfaceAlt,
+    BadgeTone.employee => const Color(0xFF143D3D),
   };
 }
 
@@ -49,7 +68,7 @@ class StatusBadge extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
-          Text(
+          TrText(
             label,
             style: TextStyle(
               color: tone.foreground,

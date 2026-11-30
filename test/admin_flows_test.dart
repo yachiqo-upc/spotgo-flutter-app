@@ -37,6 +37,29 @@ Future<void> _selectTab(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('Account switches the dashboard and navigation to Spanish', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app());
+    await _signIn(tester);
+    await tester.tap(find.byTooltip('Account'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Español'));
+    await tester.pumpAndSettle();
+    expect(find.text('Idioma', findRichText: true), findsOneWidget);
+    expect(find.text('Cerrar sesión', findRichText: true), findsOneWidget);
+    expect(
+      find.text('Panel del administrador', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('Ocupación', findRichText: true), findsWidgets);
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(find.text('Language'), findsOneWidget);
+  });
   testWidgets('login reaches the dashboard and its live metrics', (
     tester,
   ) async {
@@ -55,7 +78,9 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('Critical alert can be classified and resolved', (tester) async {
+  testWidgets('Status filter shows an alert after it is resolved', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.5;
     addTearDown(tester.view.reset);
@@ -63,13 +88,8 @@ void main() {
     await _signIn(tester);
     await _selectTab(tester, 'Alerts');
 
-    final critical = find.byKey(const Key('alert-filter-critical'));
-    await tester.ensureVisible(critical);
-    await tester.tap(critical);
-    await tester.pumpAndSettle();
     expect(find.byKey(const Key('alert-card-AL-2001')), findsOneWidget);
     expect(find.byKey(const Key('alert-card-AL-2005')), findsOneWidget);
-    expect(find.byKey(const Key('alert-card-AL-2003')), findsNothing);
 
     final card = find.byKey(const Key('alert-card-AL-2001'));
     await tester.ensureVisible(card);
@@ -77,25 +97,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Alert detail'), findsOneWidget);
 
-    final classification = find.byKey(const Key('alert-change-classification'));
-    await tester.ensureVisible(classification);
-    await tester.tap(classification);
-    await tester.pumpAndSettle();
-    final sensorOffline = find.text('Sensor offline').last;
-    await tester.ensureVisible(sensorOffline);
-    await tester.tap(sensorOffline);
+    final resolvedChoice = find.text('Resolved');
+    await tester.ensureVisible(resolvedChoice);
+    await tester.tap(resolvedChoice);
     await tester.pumpAndSettle();
 
     final action = find.byKey(const Key('alert-action'));
     await tester.ensureVisible(action);
     await tester.enterText(action, 'Replaced the sensor');
-    final resolvedChoice = find.text('Resolved');
-    await tester.ensureVisible(resolvedChoice);
-    await tester.tap(resolvedChoice);
-    await tester.pumpAndSettle();
     final submit = find.byKey(const Key('alert-submit'));
     await tester.ensureVisible(submit);
     await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('Alert marked as resolved'), findsOneWidget);
+    await tester.tap(find.text('Back to alerts'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('alert-card-AL-2001')), findsNothing);
@@ -131,10 +146,20 @@ void main() {
     await tester.enterText(find.byKey(const Key('guest-plate')), 'Z9Q-731');
 
     final spot = find.byKey(const Key('guest-spot'));
+    expect(find.text('Choose a floor first'), findsOneWidget);
+    final floor = find.byWidgetPredicate((widget) {
+      final key = widget.key;
+      return key is ValueKey && key.value == ('guest-floor', null);
+    });
+    await tester.ensureVisible(floor);
+    await tester.tap(floor);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zone A · Level 1').last);
+    await tester.pumpAndSettle();
     await tester.ensureVisible(spot);
     await tester.tap(spot);
     await tester.pumpAndSettle();
-    final availableSpot = find.text('A-01 · Standard · Available').last;
+    final availableSpot = find.text('A-01').last;
     await tester.ensureVisible(availableSpot);
     await tester.tap(availableSpot);
     await tester.pumpAndSettle();

@@ -1,3 +1,4 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -9,11 +10,17 @@ import '../../data/models/admin_account.dart';
 import '../../data/repositories/parking_repository.dart';
 import '../../state/admin_controller.dart';
 import '../alerts/alerts_screen.dart';
+import '../billing/billing_screen.dart';
+import '../guests/guest_sessions_screen.dart';
+import '../zones/parking_zones_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../occupancy/occupancy_screen.dart';
 import 'more_screen.dart';
+import 'audit_history_screen.dart';
+import 'employees_screen.dart';
+import '../zones/parking_configuration_screen.dart';
 
-enum AdminTab { dashboard, occupancy, alerts, more }
+enum AdminTab { dashboard, occupancy, alerts, billing, more }
 
 /// Root of the authenticated area: bottom navigation from the mockups and
 /// lifecycle of the [AdminController].
@@ -40,14 +47,16 @@ class AdminShellState extends State<AdminShell> {
   late final AdminController _controller;
   Timer? _liveTimer;
   AdminTab _tab = AdminTab.dashboard;
+  AdminTab _returnTab = AdminTab.dashboard;
 
   final _moreNavigatorKey = GlobalKey<NavigatorState>();
 
   AdminTab get tab => _tab;
 
   void selectTab(AdminTab tab) {
-    if (tab == AdminTab.more && _tab == AdminTab.more) {
-      _moreNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+    if (tab == AdminTab.more) {
+      unawaited(_showMore());
+      return;
     }
     setState(() => _tab = tab);
   }
@@ -57,11 +66,53 @@ class AdminShellState extends State<AdminShell> {
       MaterialPageRoute<void>(builder: (_) => Scaffold(body: page));
 
   void openMoreSection(Widget page) {
+    if (_tab != AdminTab.more) _returnTab = _tab;
     setState(() => _tab = AdminTab.more);
     final navigator = _moreNavigatorKey.currentState;
     if (navigator == null) return;
     navigator.popUntil((route) => route.isFirst);
-    navigator.push(moreSectionRoute(page));
+    unawaited(
+      navigator.push(moreSectionRoute(page)).then((_) {
+        if (mounted && _tab == AdminTab.more && !navigator.canPop()) {
+          setState(() => _tab = _returnTab);
+        }
+      }),
+    );
+  }
+
+  Future<void> _showMore() async {
+    if (!_controller.hasData) return;
+    final destination = await showModalBottomSheet<MoreDestination>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => MoreScreen(
+        facilityName: _controller.facilityName,
+        hasInfrastructure: _controller.liveParking != null,
+      ),
+    );
+    if (!mounted) return;
+    switch (destination) {
+      case MoreDestination.zones:
+        openMoreSection(const ParkingZonesScreen());
+      case MoreDestination.guests:
+        openMoreSection(const GuestSessionsScreen());
+      case MoreDestination.infrastructure:
+        openMoreSection(
+          ParkingZonesScreen(
+            infrastructureOnly: true,
+            onPlanSaved: () => openMoreSection(const ParkingZonesScreen()),
+          ),
+        );
+      case MoreDestination.audit:
+        openMoreSection(const AuditHistoryScreen());
+      case MoreDestination.configuration:
+        openMoreSection(const ParkingConfigurationScreen());
+      case MoreDestination.employees:
+        openMoreSection(const EmployeesScreen());
+      case null:
+        break;
+    }
   }
 
   void _handleBack(bool didPop, Object? result) {
@@ -87,7 +138,12 @@ class AdminShellState extends State<AdminShell> {
     final interval = widget.liveRefreshInterval;
     if (interval != null) {
       _liveTimer = Timer.periodic(interval, (_) {
-        if (_controller.hasData && !_controller.loading) _controller.refresh();
+        if (_tab != AdminTab.more &&
+            _tab != AdminTab.billing &&
+            _controller.hasData &&
+            !_controller.loading) {
+          _controller.refresh();
+        }
       });
     }
   }
@@ -103,10 +159,19 @@ class AdminShellState extends State<AdminShell> {
     AdminTab.dashboard => const DashboardScreen(),
     AdminTab.occupancy => const OccupancyScreen(),
     AdminTab.alerts => const AlertsScreen(),
+    AdminTab.billing =>
+      _tab != AdminTab.billing
+          ? const SizedBox.shrink()
+          : switch (AppScope.of(context).billingApi) {
+              final api? => BillingScreen(api: api),
+              null => const Center(
+                child: TrText('Connect to SpotGo to view billing.'),
+              ),
+            },
     AdminTab.more => Navigator(
       key: _moreNavigatorKey,
       onGenerateRoute: (_) =>
-          MaterialPageRoute<void>(builder: (_) => const MoreScreen()),
+          MaterialPageRoute<void>(builder: (_) => const SizedBox.shrink()),
     ),
   };
 
@@ -142,25 +207,30 @@ class AdminShellState extends State<AdminShell> {
           bottomNavigationBar: NavigationBar(
             selectedIndex: _tab.index,
             onDestinationSelected: (index) => selectTab(AdminTab.values[index]),
-            destinations: const [
+            destinations: [
               NavigationDestination(
-                icon: Icon(Icons.directions_car_outlined),
-                selectedIcon: Icon(Icons.directions_car),
-                label: 'Dashboard',
+                icon: const Icon(Icons.directions_car_outlined),
+                selectedIcon: const Icon(Icons.directions_car),
+                label: context.tr('Dashboard'),
               ),
               NavigationDestination(
-                icon: Icon(Icons.location_on_outlined),
-                selectedIcon: Icon(Icons.location_on),
-                label: 'Occupancy',
+                icon: const Icon(Icons.location_on_outlined),
+                selectedIcon: const Icon(Icons.location_on),
+                label: context.tr('Occupancy'),
               ),
               NavigationDestination(
-                icon: Icon(Icons.notifications_none),
-                selectedIcon: Icon(Icons.notifications),
-                label: 'Alerts',
+                icon: const Icon(Icons.notifications_none),
+                selectedIcon: const Icon(Icons.notifications),
+                label: context.tr('Alerts'),
               ),
               NavigationDestination(
-                icon: Icon(Icons.more_horiz),
-                label: 'More',
+                icon: const Icon(Icons.receipt_long_outlined),
+                selectedIcon: const Icon(Icons.receipt_long),
+                label: context.tr('Billing'),
+              ),
+              NavigationDestination(
+                icon: const Icon(Icons.more_horiz),
+                label: context.tr('More'),
               ),
             ],
           ),

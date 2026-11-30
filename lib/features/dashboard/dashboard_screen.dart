@@ -1,3 +1,4 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/admin_navigation.dart';
@@ -25,9 +26,10 @@ class DashboardScreen extends StatelessWidget {
     final occupied = admin.physicallyOccupied;
     final available = admin.countBy(SpotAvailability.available);
     final reserved = admin.countBy(SpotAvailability.reserved);
-    final sensorRatio = admin.totalSpots == 0
+    final monitoredSpots = admin.onlineSensors + admin.offlineSensors;
+    final sensorRatio = monitoredSpots == 0
         ? 0.0
-        : admin.onlineSensors / admin.totalSpots;
+        : admin.onlineSensors / monitoredSpots;
     final recentAlerts = admin.pendingAlerts.take(3).toList();
 
     return RefreshIndicator(
@@ -95,7 +97,8 @@ class DashboardScreen extends StatelessWidget {
                 children: [
                   InfoRow(
                     title: admin.facilityName,
-                    subtitle: '$occupied occupied · $available available',
+                    subtitle:
+                        '${admin.totalSpots} spots · $occupied occupied · $available available',
                     trailing: Formatters.percent(admin.occupancyRatio),
                   ),
                   InfoRow(
@@ -107,7 +110,8 @@ class DashboardScreen extends StatelessWidget {
                     title: 'Sensor health',
                     subtitle:
                         '${admin.onlineSensors} online · '
-                        '${admin.offlineSensors} offline',
+                        '${admin.offlineSensors} offline'
+                        '${admin.spotsWithoutSensor > 0 ? ' · ${admin.spotsWithoutSensor} without sensor' : ''}',
                     trailing: Formatters.percent(sensorRatio),
                   ),
                 ],
@@ -161,7 +165,7 @@ class DashboardScreen extends StatelessWidget {
                         subtitle: alert.spotCode == null
                             ? admin.facilityName
                             : '${admin.facilityName} · Spot ${alert.spotCode}',
-                        trailingWidget: Text(
+                        trailingWidget: TrText(
                           alert.severity.label,
                           style: TextStyle(
                             color: _severityColor(alert.severity),
@@ -183,9 +187,9 @@ class DashboardScreen extends StatelessWidget {
   }
 
   static Color _severityColor(AlertSeverity severity) => switch (severity) {
-    AlertSeverity.high => AppColors.danger,
+    AlertSeverity.high || AlertSeverity.critical => AppColors.danger,
     AlertSeverity.medium => AppColors.warning,
-    AlertSeverity.info => AppColors.textSecondary,
+    AlertSeverity.info || AlertSeverity.low => AppColors.textSecondary,
   };
 }
 

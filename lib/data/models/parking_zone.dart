@@ -15,7 +15,8 @@ enum AccessProfile {
   standard('Standard Drivers'),
   subscriber('Plan subscribers'),
   accessible('Accessible permit'),
-  tenantStaff('Tenant staff');
+  tenantStaff('Tenant staff'),
+  taxi('Taxi drivers');
 
   const AccessProfile(this.label);
 
@@ -36,6 +37,8 @@ class ParkingZone {
     required this.allowedTypes,
     required this.authorizedProfiles,
     required this.spotIds,
+    this.createdAt,
+    this.updatedAt,
   });
 
   final String id;
@@ -52,6 +55,8 @@ class ParkingZone {
   final Set<SpotType> allowedTypes;
   final Set<AccessProfile> authorizedProfiles;
   final List<String> spotIds;
+  final DateTime? createdAt;
+  final DateTime? updatedAt;
 
   int get totalSpots => spotIds.length;
   bool get isActive => status == ZoneStatus.active;
@@ -83,6 +88,8 @@ class ParkingZone {
       allowedTypes: allowedTypes ?? this.allowedTypes,
       authorizedProfiles: authorizedProfiles ?? this.authorizedProfiles,
       spotIds: spotIds ?? this.spotIds,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
     );
   }
 }

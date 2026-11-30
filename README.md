@@ -63,32 +63,116 @@ test/         Unit tests for rules and widget tests for the main flows
 State is handled with `ChangeNotifier` controllers exposed through
 `InheritedWidget` scopes, so no extra packages are required.
 
-## Data sources
+## Data sources and Android setup
 
-The documented SpotGo backend (`https://spotgo-backend.onrender.com`) did not
-answer its OpenAPI or Swagger endpoints (HTTP 404) during development, so no
-endpoint was assumed. The app uses `AuthRepository` and `ParkingRepository`
-contracts with **local mock implementations** (`lib/data/mock`) that hold sample
-data in memory and apply the same business rules. A REST implementation can
-replace them in `SpotGoAdminApp` without changing the screens.
+Parking Admin connects to the SpotGo REST API. The backend handles access
+tokens, tenant permissions and PostgreSQL. The normal app starts with REST
+repositories. The in-memory repositories are available to widget tests.
 
-Demo account (sample data only): `admin@spotgo.pe` / `SpotGo2026!`.
+With Spring Boot running locally on port 8080, run the app in debug on an
+Android emulator. The default debug URL is `http://10.0.2.2:8080`, which points
+to the development machine. Android Studio's Run button uses this default.
+If your local database has the backend demo data, sign in with
+`ana.admin@example.com` and the password from the local backend seeder.
 
-## Running
+To choose a different backend in Android Studio, put
+`--dart-define=SPOTGO_API_BASE_URL=https://your-backend.onrender.com` in the
+Flutter run configuration's additional run arguments. For a production APK,
+supply your deployed backend's HTTPS URL at build time.
 
-```bash
+~~~bash
 flutter pub get
 flutter analyze
 flutter test
 flutter run
-flutter build apk
-```
+flutter build apk --dart-define=SPOTGO_API_BASE_URL=http://10.0.2.2:8080
+~~~
+
+## Google sign-in configuration
+
+The app ships with Google account sign-in compiled in; one value switches it
+on. The **same** OAuth client ID must be used on both sides:
+
+| Side | Configuration |
+| --- | --- |
+| Flutter | `--dart-define=GOOGLE_CLIENT_ID=<web OAuth client ID>` |
+| Backend | `GOOGLE_CLIENT_ID=<same web OAuth client ID>` |
+
+When the build has no `GOOGLE_CLIENT_ID`, the `Continue with Google` button is
+not rendered and only password sign-in is offered, so no code change is needed
+to enable it later.
+
+One-time Google Cloud setup:
+
+1. Create an OAuth client of type **Web application** and copy its client ID.
+2. Register the Android application (`com.example.spotgo_mobile_app`) with its
+   SHA-1, including the SHA-1 of your debug keystore:
+   `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`.
+3. Put the web client ID in the backend `GOOGLE_CLIENT_ID` and in the Flutter
+   run configuration.
+
+### First run of Google sign-in
+
+`POST /authentication/google` creates only a DRIVER account for an unknown
+email, and answers `409` when the email already belongs to a SpotGo account
+that has no Google identity yet. A provisioned Parking Admin is created with a
+password, so the app links the Google identity itself: after every successful
+password sign-in it calls `POST /authentication/google/link` silently with the
+Google session already present on the device (no chooser, no prompt,
+idempotent). The usual sequence is therefore:
+
+1. `Continue with Google` → rejected with *"An account already uses this
+   email..."*.
+2. Sign in with email and password once → the Google identity is linked in the
+   background.
+3. `Continue with Google` → accepted from then on.
+
+Run with it:
+
+~~~bash
+flutter run --dart-define=GOOGLE_CLIENT_ID=1234567890-abc.apps.googleusercontent.com \
+  --dart-define=SPOTGO_API_BASE_URL=http://10.0.2.2:8080
+~~~
+
+## Password recovery (Resend)
+
+`Forgot password?` on the sign-in screen opens a two step dialog that talks to
+the backend only; the Resend API key never reaches the app (it would be
+readable inside the APK).
+
+1. **Send code** → `POST /authentication/password-reset/request` with the
+   account email. The backend answers `204` for known *and* unknown addresses,
+   so the dialog always shows the same neutral message and never reveals
+   whether an account exists. The code is delivered by email, expires in
+   15 minutes and allows 5 attempts.
+2. **Update password** → `POST /authentication/password-reset/confirm` with
+   `{email, code, newPassword}`. On success every open session of the account
+   is revoked and the dialog closes with a confirmation snackbar.
+
+Backend configuration (env vars, or `application-*.properties`):
+
+| Variable | Purpose |
+| --- | --- |
+| `RESEND_API_KEY` | Resend API key used to send the recovery email |
+| `APP_PASSWORD_RESET_FROM_EMAIL` | Verified sender address (`From:` header) |
+| `RESEND_API_URL` | Optional; defaults to `https://api.resend.com/emails` |
+
+Without `RESEND_API_KEY` the request endpoint answers `503` with *"Email
+service is unavailable. Check the Resend configuration."*, which the dialog
+shows as an error. The new password is validated locally with the same policy
+as the backend (`lib/domain/password_policy.dart`, mirror of
+`PasswordPolicy.java`): at least 8 characters with an uppercase letter, a
+lowercase letter, a number and a symbol.
+
+Keep database credentials and the JWT signing key in the backend environment.
+For a local database Spring reads `application.properties`. A deployed Spring
+service with the `production` profile reads `application-production.properties`
+and the environment variables of that deployment.
 
 ## Pending for the complete module
 
 - Occupancy reports (18), parking infrastructure, digital map and floor plan
   upload (24, 25, 36), zone assignments and driver profiles (31), zone
   occupancy detail (32), B2B billing (26, 41).
-- REST integration with the SpotGo backend, Google sign in and persistent
-  session ("keep me signed in").
+- Persistent sign-in across app restarts.
 - Real-time sensor events (MQTT/HTTP) and push notifications.

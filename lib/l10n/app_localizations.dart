@@ -1,0 +1,114 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import 'es.dart';
+
+class AppLocalizations {
+  AppLocalizations(this._messages);
+
+  static const delegate = _AppLocalizationsDelegate();
+  final Map<String, String> _messages;
+  static final _english = AppLocalizations(const {});
+  static final _spanish = AppLocalizations(spanishMessages);
+
+  String translate(String text) {
+    if (_messages.isEmpty) return text;
+    final direct = _messages[text];
+    if (direct != null) return direct;
+    for (final (pattern, replacement) in _templates) {
+      final match = pattern.firstMatch(text);
+      if (match != null) {
+        return replacement.replaceAllMapped(
+          RegExp(r'\{(\d+)\}'),
+          (group) => match[int.parse(group[1]!)] ?? '',
+        );
+      }
+    }
+    return text;
+  }
+
+  static final _templates = <(RegExp, String)>[
+    (RegExp(r'^Spot (\S+)$'), 'Plaza {1}'),
+    (RegExp(r'^Rule (\d+)$'), 'Regla {1}'),
+    (RegExp(r'^Floor (\d+) of (\d+)$'), 'Piso {1} de {2}'),
+    (RegExp(r'^Problem (\d+) of (\d+)$'), 'Incidencia {1} de {2}'),
+    (RegExp(r'^(\d+) spots$'), '{1} plazas'),
+    (RegExp(r'^(\d+) available spots$'), '{1} plazas disponibles'),
+    (RegExp(r'^From (.+)$'), 'Desde {1}'),
+    (RegExp(r'^Until (.+)$'), 'Hasta {1}'),
+    (RegExp(r'^Now · (.+)$'), 'Ahora · {1}'),
+    (RegExp(r'^Today · (.+)$'), 'Hoy · {1}'),
+    (RegExp(r'^(\d+ (?:min|h|d)) ago$'), 'Hace {1}'),
+    (RegExp(r'^(.+) / month$'), '{1} / mes'),
+    (RegExp(r'^Session (.+) closed$'), 'Sesión {1} cerrada'),
+    (RegExp(r'^(.+) saved$'), 'Se guardó {1}'),
+    (RegExp(r'^(.+) · real-time spot status$'), '{1} · estado en tiempo real'),
+    (RegExp(r'^(.+) · All zones$'), '{1} · Todas las zonas'),
+    (
+      RegExp(r'^(.+) · (\d+) spots · (\d+) free$'),
+      '{1} · {2} plazas · {3} libres',
+    ),
+    (
+      RegExp(r'^(.+) · (\d+) spots · (\d+) active zones$'),
+      '{1} · {2} plazas · {3} zonas activas',
+    ),
+    (
+      RegExp(r'^(.+) · (.+) · Live status$'),
+      '{1} · {2} · Estado en tiempo real',
+    ),
+  ];
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  bool isSupported(Locale locale) =>
+      locale.languageCode == 'en' || locale.languageCode == 'es';
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    if (locale.languageCode == 'en') {
+      return SynchronousFuture(AppLocalizations._english);
+    }
+    return SynchronousFuture(AppLocalizations._spanish);
+  }
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+extension AppTranslation on BuildContext {
+  String tr(String value) =>
+      Localizations.of<AppLocalizations>(
+        this,
+        AppLocalizations,
+      )?.translate(value) ??
+      value;
+}
+
+/// Localizes interface copy while retaining the original Text layout options.
+class TrText extends Text {
+  const TrText(
+    super.data, {
+    super.key,
+    super.style,
+    super.textAlign,
+    super.maxLines,
+    super.overflow,
+    super.softWrap,
+    super.semanticsLabel,
+  });
+
+  @override
+  Widget build(BuildContext context) => Text(
+    context.tr(data!),
+    style: style,
+    textAlign: textAlign,
+    maxLines: maxLines,
+    overflow: overflow,
+    softWrap: softWrap,
+    semanticsLabel: semanticsLabel == null ? null : context.tr(semanticsLabel!),
+  ).build(context);
+}

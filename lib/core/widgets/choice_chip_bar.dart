@@ -1,3 +1,4 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
@@ -93,7 +94,7 @@ class SelectableChip extends StatelessWidget {
                   Icon(Icons.check, size: 16, color: foreground),
                   const SizedBox(width: 6),
                 ],
-                Text(label, style: TextStyle(color: foreground, fontSize: 14)),
+                TrText(label, style: TextStyle(color: foreground, fontSize: 14)),
               ],
             ),
           ),
