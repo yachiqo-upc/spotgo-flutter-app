@@ -17,6 +17,7 @@ import '../dashboard/dashboard_screen.dart';
 import '../occupancy/occupancy_screen.dart';
 import 'more_screen.dart';
 import 'audit_history_screen.dart';
+import '../reports/occupancy_reports_screen.dart';
 import 'employees_screen.dart';
 import '../zones/parking_configuration_screen.dart';
 
@@ -106,6 +107,8 @@ class AdminShellState extends State<AdminShell> {
         );
       case MoreDestination.audit:
         openMoreSection(const AuditHistoryScreen());
+      case MoreDestination.reports:
+        openMoreSection(const OccupancyReportsScreen());
       case MoreDestination.configuration:
         openMoreSection(const ParkingConfigurationScreen());
       case MoreDestination.employees:

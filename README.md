@@ -16,6 +16,7 @@ This branch delivers about **50% of the Parking Admin module**.
 | 16 | Live occupancy map | Spots grouped by zone, filters (All / Available / Issues, zone, search), spot detail with separate occupancy, reservation and sensor states, periodic refresh | US05, US07 |
 | 17 | Operational alerts | List with filters (All / Critical / Sensor / Payment / Resolved) | US06 |
 | 33 | Alert detail | Classification, action taken, monitoring or resolution, history | US06 |
+| 18 | Occupancy reports | Period selector (Today / 7 days / 30 days), average and peak occupancy, hourly bar chart, overstays, completed guest sessions, no-shows, incidents and per zone performance with sensor availability; exports the period to PDF | US08 |
 | 19 | Parking zones | Facility summary and zones with hours, rates and free spots | US02 |
 | 20 | Create / edit parking zone | Validated form, operating hours, rate, billing fraction, status, spot types, spot assignment with conflict detection | US02 |
 | 21 | Guest parking sessions | Active / Completed / Issues | US03 |
@@ -55,7 +56,8 @@ lib/
   core/       Theme, shared widgets, formatters
   data/       Models, repository contracts, mock implementations
   domain/     Pure business rules
-  features/   auth, shell, dashboard, occupancy, alerts, zones, guests
+  features/   auth, shell, dashboard, occupancy, alerts, zones, guests,
+              reports
   state/      AuthController and AdminController (ChangeNotifier)
 test/         Unit tests for rules and widget tests for the main flows
 ```
@@ -171,7 +173,7 @@ and the environment variables of that deployment.
 
 ## Pending for the complete module
 
-- Occupancy reports (18), parking infrastructure, digital map and floor plan
+- Parking infrastructure, digital map and floor plan
   upload (24, 25, 36), zone assignments and driver profiles (31), zone
   occupancy detail (32), B2B billing (26, 41).
 - Persistent sign-in across app restarts.

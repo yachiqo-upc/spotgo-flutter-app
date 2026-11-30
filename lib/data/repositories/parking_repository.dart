@@ -2,6 +2,7 @@ import '../models/guest_session.dart';
 import '../models/operational_alert.dart';
 import '../models/parking_snapshot.dart';
 import '../models/parking_zone.dart';
+import '../../domain/occupancy_report.dart';
 
 class GuestSessionDraft {
   const GuestSessionDraft({
@@ -25,6 +26,14 @@ class GuestSessionDraft {
 /// Mutations throw `ParkingRuleException` when a business rule rejects them.
 abstract interface class ParkingRepository {
   Future<ParkingSnapshot> fetchSnapshot();
+
+  /// Occupancy report of the facility for [range], grouped by period and zone
+  /// (US08).
+  ///
+  /// The result only reflects records that exist inside the period; occupancy
+  /// stays `null` and counters stay `0` when the period has none, so the UI
+  /// can say there is no data instead of inventing values.
+  Future<OccupancyReport> fetchOccupancyReport(ReportRange range);
 
   Future<ParkingZone> saveZone(ParkingZone zone, {required String actor});
 

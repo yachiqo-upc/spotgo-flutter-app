@@ -56,6 +56,9 @@ class AppLocalizations {
       RegExp(r'^(.+) · (.+) · Live status$'),
       '{1} · {2} · Estado en tiempo real',
     ),
+    (RegExp(r'^Peak (\d+% · .+)$'), 'Pico {1}'),
+    (RegExp(r'^(.+) avg occupancy$'), 'Ocupación media de {1}'),
+    (RegExp(r'^(\d+) / (\d+) online$'), '{1} / {2} en línea'),
   ];
 }
 

@@ -10,6 +10,7 @@ enum MoreDestination {
   configuration,
   employees,
   audit,
+  reports,
 }
 
 class MoreScreen extends StatelessWidget {
@@ -35,6 +36,7 @@ class MoreScreen extends StatelessWidget {
           'more-infrastructure',
         ),
       (MoreDestination.audit, 'Audit history', 'more-audit'),
+      (MoreDestination.reports, 'Occupancy reports', 'more-reports'),
       if (hasInfrastructure)
         (MoreDestination.employees, 'Employees', 'more-employees'),
       if (hasInfrastructure)
