@@ -77,6 +77,12 @@ class AppLocalizations {
     (RegExp(r'^Peak (\d+% · .+)$'), 'Pico {1}'),
     (RegExp(r'^(.+) avg occupancy$'), 'Ocupación media de {1}'),
     (RegExp(r'^(\d+) / (\d+) online$'), '{1} / {2} en línea'),
+    (RegExp(r'^Pay (.+) for (.+) with (.+)\?$'), '¿Pagar {1} por {2} con {3}?'),
+    (
+      RegExp(r'^Retry the payment of (.+) with (.+)\?$'),
+      '¿Reintentar el pago de {1} con {2}?',
+    ),
+    (RegExp(r'^Delete (.+)\?$'), '¿Eliminar {1}?'),
   ];
 }
 
