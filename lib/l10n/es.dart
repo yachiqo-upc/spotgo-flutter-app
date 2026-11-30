@@ -424,4 +424,54 @@ const spanishMessages = <String, String>{
   "Operating hours, rates, availability and spots for your assigned facility.":
       "Horarios, tarifas, disponibilidad y plazas de tu estacionamiento.",
   "Parking Admin accounts are provisioned by SuperAdmin. Ask your SuperAdmin to reset your access.": "SuperAdmin habilita las cuentas de administradores. Solicítale que restablezca tu acceso.",
+  "Continue with Google": "Continuar con Google",
+  "Google sign-in was cancelled.": "Se canceló el inicio de sesión con Google.",
+  "Google sign-in is not configured for this build.": "El inicio de sesión con Google no está configurado en esta versión.",
+  "Google did not return an ID token.": "Google no devolvió un token de identificación.",
+  "Google sign-in failed. Try again.": "No se pudo iniciar sesión con Google. Inténtalo de nuevo.",
+  "Google sign-in was rejected. Use your password instead.": "Google rechazó el inicio de sesión. Utiliza tu contraseña.",
+  "An account already uses this email. Sign in to that account and link Google from its authenticated session.": "Esta cuenta ya utiliza ese correo. Inicia sesión con tu contraseña y vincula Google desde tu sesión activa.",
+  "Account not authorized for Parking Admin.": "La cuenta no está habilitada para el Administrador de Estacionamiento.",
+  "Invalid email or password.": "Correo electrónico o contraseña incorrectos.",
+  "Reset your password": "Restablece tu contraseña",
+  "Enter the email of your Parking Admin account. SpotGo sends a one-time code that expires in 15 minutes.":
+      "Ingresa el correo de tu cuenta de administrador. SpotGo envía un código único que caduca en 15 minutos.",
+  "Send code": "Enviar código",
+  "If the email belongs to a Parking Admin account, a one-time code is on its way.":
+      "Si el correo pertenece a una cuenta de administrador, un código único está en camino.",
+  "One-time code": "Código único",
+  "New password": "Nueva contraseña",
+  "Confirm new password": "Confirma la nueva contraseña",
+  "Update password": "Actualizar contraseña",
+  "Send a new code": "Enviar un nuevo código",
+  "A new code was sent.": "Se envió un nuevo código.",
+  "Unable to reach the recovery service. Try again.":
+      "No se pudo contactar con el servicio de recuperación. Inténtalo de nuevo.",
+  "Password updated. Sign in with your new password.":
+      "Contraseña actualizada. Inicia sesión con tu nueva contraseña.",
+  "Enter your email": "Ingresa tu correo electrónico",
+  "Enter a valid email": "Ingresa un correo válido",
+  "Enter the 6-digit code sent to your email":
+      "Ingresa el código de 6 dígitos enviado a tu correo",
+  "Enter your new password": "Ingresa tu nueva contraseña",
+  "The passwords do not match.": "Las contraseñas no coinciden.",
+  "Show password": "Mostrar contraseña",
+  "Hide password": "Ocultar contraseña",
+  "Email service is unavailable. Check the Resend configuration.":
+      "El servicio de correo no está disponible. Revisa la configuración de Resend.",
+  "Password recovery code is invalid, already used, expired, or locked.":
+      "El código de recuperación no es válido, ya se usó, caducó o está bloqueado.",
+  "The new password must be different.": "La nueva contraseña debe ser diferente.",
+  "The account does not have a local password.":
+      "La cuenta no tiene una contraseña local.",
+  "Password must contain at least 8 characters":
+      "La contraseña debe tener al menos 8 caracteres",
+  "Password must contain at least one uppercase letter":
+      "La contraseña debe contener al menos una letra mayúscula",
+  "Password must contain at least one lowercase letter":
+      "La contraseña debe contener al menos una letra minúscula",
+  "Password must contain at least one number":
+      "La contraseña debe contener al menos un número",
+  "Password must contain at least one symbol":
+      "La contraseña debe contener al menos un símbolo",
 };

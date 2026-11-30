@@ -20,12 +20,17 @@ class SpotGoAdminApp extends StatefulWidget {
     this.authRepository,
     this.parkingRepository,
     this.billingApi,
+    this.googleClientId = '',
     this.liveRefreshInterval = const Duration(seconds: 5),
   });
 
   final AuthRepository? authRepository;
   final ParkingRepository? parkingRepository;
   final SpotGoApi? billingApi;
+
+  /// OAuth client ID used by Google sign-in. Empty keeps the Google entry
+  /// point hidden (tests and builds without `--dart-define=GOOGLE_CLIENT_ID`).
+  final String googleClientId;
 
   /// Polling period for live occupancy (US05 requires updates within 5 s).
   /// Null disables polling (used by tests).
@@ -105,6 +110,7 @@ class _SpotGoAdminAppState extends State<SpotGoAdminApp> {
       auth: _auth,
       parkingRepository: _parkingRepository,
       billingApi: widget.billingApi,
+      googleClientId: widget.googleClientId,
       language: _language,
       changeLanguage: _changeLanguage,
       child: MaterialApp(

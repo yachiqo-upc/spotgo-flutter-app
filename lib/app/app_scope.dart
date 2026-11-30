@@ -12,6 +12,7 @@ class AppScope extends InheritedWidget {
     required this.auth,
     required this.parkingRepository,
     this.billingApi,
+    this.googleClientId = '',
     required this.language,
     required this.changeLanguage,
     required super.child,
@@ -20,6 +21,12 @@ class AppScope extends InheritedWidget {
   final AuthController auth;
   final ParkingRepository parkingRepository;
   final SpotGoApi? billingApi;
+
+  /// OAuth client ID for Google sign-in. Empty when this build has no
+  /// `GOOGLE_CLIENT_ID`, in which case the app hides the Google entry point.
+  final String googleClientId;
+  bool get googleEnabled => googleClientId.isNotEmpty;
+
   final String language;
   final ValueChanged<String> changeLanguage;
 
@@ -34,6 +41,7 @@ class AppScope extends InheritedWidget {
       auth != oldWidget.auth ||
       parkingRepository != oldWidget.parkingRepository ||
       billingApi != oldWidget.billingApi ||
+      googleClientId != oldWidget.googleClientId ||
       language != oldWidget.language;
 }
 
