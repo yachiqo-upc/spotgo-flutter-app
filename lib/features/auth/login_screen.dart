@@ -1,3 +1,4 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
@@ -41,10 +42,20 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _showForgotPassword() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            PasswordResetScreen(initialEmail: _emailController.text.trim()),
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const TrText('Forgot password?'),
+        content: const TrText(
+          'Parking Admin accounts are provisioned by SuperAdmin. '
+          'Ask your SuperAdmin to reset your access.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const TrText('OK'),
+          ),
+        ],
       ),
     );
   }
@@ -71,16 +82,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       child: SpotGoLogo(fontSize: 22),
                     ),
                     const SizedBox(height: 18),
-                    Text('Parking Admin', style: theme.textTheme.headlineSmall),
+                    TrText('Parking Admin', style: theme.textTheme.headlineSmall),
                     const SizedBox(height: 6),
-                    Text(
+                    TrText(
                       'Monitor occupancy, alerts, zones and guest sessions.',
                       style: theme.textTheme.bodySmall,
                     ),
                     const SizedBox(height: 44),
-                    Text('Sign in', style: theme.textTheme.titleLarge),
+                    TrText('Sign in', style: theme.textTheme.titleLarge),
                     const SizedBox(height: 10),
-                    Text(
+                    TrText(
                       'Use the Administrator account enabled by SuperAdmin.',
                       style: theme.textTheme.bodySmall,
                     ),
@@ -92,8 +103,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       autofillHints: const [AutofillHints.email],
                       textInputAction: TextInputAction.next,
                       decoration: const InputDecoration(
-                        labelText: 'Email',
-                        hintText: 'admin@example.com',
+                        label: TrText('Email'),
+                        hint: TrText('admin@example.com'),
                       ),
                       validator: (value) {
                         final text = value?.trim() ?? '';
@@ -113,10 +124,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       textInputAction: TextInputAction.done,
                       onFieldSubmitted: (_) => _submit(),
                       decoration: InputDecoration(
-                        labelText: 'Password',
-                        hintText: 'Enter your password',
+                        label: TrText('Password'),
+                        hint: TrText('Enter your password'),
                         suffixIcon: IconButton(
-                          tooltip: _obscure ? 'Show password' : 'Hide password',
+                          tooltip: context.tr(_obscure ? 'Show password' : 'Hide password'),
                           icon: Icon(
                             _obscure ? Icons.visibility_off : Icons.visibility,
                             color: AppColors.textSecondary,
@@ -138,7 +149,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         onPressed: _showForgotPassword,
-                        child: const Text('Forgot password? · Primer ingreso'),
+                        child: const TrText('Forgot password?'),
                       ),
                     ),
                     if (auth.retrySeconds > 0) ...[
@@ -156,7 +167,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           color: AppColors.dangerMuted,
                           borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Text(
+                        child: TrText(
                           auth.error!,
                           style: const TextStyle(color: AppColors.danger),
                         ),
@@ -176,7 +187,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 strokeWidth: 2.4,
                               ),
                             )
-                          : const Text('Sign in'),
+                          : const TrText('Sign in'),
                     ),
                     const SizedBox(height: 18),
                     const NoticeCard(

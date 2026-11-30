@@ -1,3 +1,4 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
@@ -55,14 +56,14 @@ class ScreenHeader extends StatelessWidget {
           children: [
             if (onBack != null)
               IconButton(
-                tooltip: 'Back',
+                tooltip: context.tr('Back'),
                 onPressed: onBack,
                 icon: const Icon(Icons.arrow_back),
               ),
             const SpotGoLogo(),
             const Spacer(),
             IconButton(
-              tooltip: 'Account',
+              tooltip: context.tr('Account'),
               onPressed: onProfileTap,
               icon: const Icon(
                 Icons.account_circle_outlined,
@@ -73,9 +74,9 @@ class ScreenHeader extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-        Text(title, style: theme.textTheme.headlineSmall),
+        TrText(title, style: theme.textTheme.headlineSmall),
         const SizedBox(height: 6),
-        Text(subtitle, style: theme.textTheme.bodySmall),
+        TrText(subtitle, style: theme.textTheme.bodySmall),
         const SizedBox(height: 22),
       ],
     );
@@ -95,7 +96,7 @@ class SectionTitle extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+            child: TrText(text, style: Theme.of(context).textTheme.titleMedium),
           ),
           ?trailing,
         ],

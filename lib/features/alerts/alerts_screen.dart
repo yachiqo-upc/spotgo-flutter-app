@@ -1,3 +1,4 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/admin_navigation.dart';
@@ -12,7 +13,15 @@ import '../shell/account_sheet.dart';
 import 'alert_detail_screen.dart';
 import 'alert_widgets.dart';
 
-enum _AlertFilter { all, critical, sensor, payment, resolved }
+enum _AlertFilter {
+  all('All'),
+  unresolved('Unresolved'),
+  maintenance('In maintenance'),
+  resolved('Resolved');
+
+  const _AlertFilter(this.label);
+  final String label;
+}
 
 class AlertsScreen extends StatefulWidget {
   const AlertsScreen({super.key});
@@ -22,30 +31,56 @@ class AlertsScreen extends StatefulWidget {
 }
 
 class _AlertsScreenState extends State<AlertsScreen> {
-  _AlertFilter _filter = _AlertFilter.all;
+  _AlertFilter _status = _AlertFilter.unresolved;
 
   List<OperationalAlert> _visibleAlerts(AdminController admin) {
-    if (_filter == _AlertFilter.resolved) {
-      return admin.alerts
-          .where((alert) => alert.status == AlertStatus.resolved)
-          .toList();
-    }
-    final pending = admin.pendingAlerts;
-    return switch (_filter) {
-      _AlertFilter.all => pending,
-      _AlertFilter.critical =>
-        pending.where((alert) => alert.isCritical).toList(),
-      _AlertFilter.sensor =>
-        pending
-            .where((alert) => alert.type.category == AlertCategory.sensor)
-            .toList(),
-      _AlertFilter.payment =>
-        pending
-            .where((alert) => alert.type.category == AlertCategory.payment)
-            .toList(),
-      _AlertFilter.resolved => const <OperationalAlert>[],
-    };
+    return admin.alerts.where((alert) {
+      final maintenance =
+          alert.isPending && alert.type == AlertType.spotMaintenance;
+      final statusMatches = switch (_status) {
+        _AlertFilter.unresolved => alert.isPending && !maintenance,
+        _AlertFilter.maintenance => maintenance,
+        _AlertFilter.resolved => !alert.isPending,
+        _ => true,
+      };
+      return statusMatches;
+    }).toList();
   }
+
+  Widget _filters(
+    String title,
+    List<_AlertFilter> options,
+    _AlertFilter value,
+    ValueChanged<_AlertFilter> onChanged,
+  ) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TrText(title, style: Theme.of(context).textTheme.labelMedium),
+        const SizedBox(height: 4),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final option in options)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChipBar<_AlertFilter>(
+                    key: Key(
+                      'alert-filter-${option == _AlertFilter.all ? title : option.name}',
+                    ),
+                    options: [ChipOption(option, option.label)],
+                    selected: value,
+                    onSelected: onChanged,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -69,26 +104,19 @@ class _AlertsScreenState extends State<AlertsScreen> {
               children: [
                 ScreenHeader(
                   title: 'Operational alerts',
-                  subtitle: 'Sensor, occupancy, payment and reservation issues',
+                  subtitle: 'Spot, sensor and occupancy issues',
                   onProfileTap: () => showAccountSheet(context),
                 ),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      for (final filter in _AlertFilter.values)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChipBar<_AlertFilter>(
-                            key: Key('alert-filter-${filter.name}'),
-                            options: [ChipOption(filter, _label(filter))],
-                            selected: _filter,
-                            onSelected: (value) =>
-                                setState(() => _filter = value),
-                          ),
-                        ),
-                    ],
-                  ),
+                _filters(
+                  'Status',
+                  const [
+                    _AlertFilter.all,
+                    _AlertFilter.unresolved,
+                    _AlertFilter.maintenance,
+                    _AlertFilter.resolved,
+                  ],
+                  _status,
+                  (value) => setState(() => _status = value),
                 ),
                 if (admin.error != null) ...[
                   const SizedBox(height: 12),
@@ -123,12 +151,4 @@ class _AlertsScreenState extends State<AlertsScreen> {
       ),
     );
   }
-
-  String _label(_AlertFilter filter) => switch (filter) {
-    _AlertFilter.all => 'All',
-    _AlertFilter.critical => 'Critical',
-    _AlertFilter.sensor => 'Sensor',
-    _AlertFilter.payment => 'Payment',
-    _AlertFilter.resolved => 'Resolved',
-  };
 }

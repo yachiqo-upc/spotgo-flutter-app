@@ -60,10 +60,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Audit history'), findsOneWidget);
 
-    final account = find.text('Account');
-    await tester.ensureVisible(account);
+    await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
-    await tester.tap(account);
+    await tester.tap(find.byTooltip('Account'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sign-out')));
     await tester.pumpAndSettle();

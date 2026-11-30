@@ -1,3 +1,4 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/admin_navigation.dart';
@@ -12,17 +13,82 @@ import '../../data/models/parking_spot.dart';
 import '../../data/models/parking_zone.dart';
 import '../shell/account_sheet.dart';
 import 'zone_form_screen.dart';
+import 'zone_infrastructure_screen.dart';
 
 String formatMinutesOfDay(int minutes) =>
     Formatters.time(DateTime(2000, 1, 1, minutes ~/ 60, minutes % 60));
 
 /// Parking zones of the assigned facility (mockup 19, US02).
 class ParkingZonesScreen extends StatelessWidget {
-  const ParkingZonesScreen({super.key});
+  const ParkingZonesScreen({
+    super.key,
+    this.infrastructureOnly = false,
+    this.onPlanSaved,
+  });
+
+  final bool infrastructureOnly;
+  final VoidCallback? onPlanSaved;
 
   @override
   Widget build(BuildContext context) {
     final admin = AdminScope.of(context);
+    final zones = [...admin.zones]
+      ..sort((a, b) {
+        final order = (b.updatedAt?.millisecondsSinceEpoch ?? 0).compareTo(
+          a.updatedAt?.millisecondsSinceEpoch ?? 0,
+        );
+        return order == 0 ? a.name.compareTo(b.name) : order;
+      });
+    if (infrastructureOnly) {
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ScreenHeader(
+            title: 'Parking infrastructure',
+            subtitle:
+                '${admin.facilityName} · Choose a floor to view or replace its plan',
+            onBack: () => Navigator.of(context).maybePop(),
+          ),
+          if (admin.zones.isEmpty)
+            const Card(
+              child: EmptyView(
+                icon: Icons.layers_outlined,
+                title: 'No floors configured',
+                message: 'Add a floor in My parking zones.',
+              ),
+            ),
+          for (final zone in zones) ...[
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                leading: const CircleAvatar(
+                  backgroundColor: AppColors.primaryMuted,
+                  foregroundColor: AppColors.primary,
+                  child: Icon(Icons.layers_outlined),
+                ),
+                title: TrText(zone.name),
+                subtitle: TrText(
+                  '${admin.spotsOfZone(zone.id).length} spots · ${zone.isActive ? 'Active' : 'Unavailable'}',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () async {
+                  final saved = await pushAdminPage<String>(
+                    context,
+                    ZoneInfrastructureScreen(zoneId: zone.id),
+                  );
+                  if (context.mounted && saved != null) onPlanSaved?.call();
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ],
+      );
+    }
     final free = admin.countBy(SpotAvailability.available);
     final activeZones = admin.zones.where((z) => z.isActive).length;
 
@@ -57,7 +123,7 @@ class ParkingZonesScreen extends StatelessWidget {
                 onPressed: () =>
                     pushAdminPage<void>(context, const ZoneFormScreen()),
                 icon: const Icon(Icons.add, size: 18),
-                label: const Text('New zone'),
+                label: const TrText('New zone'),
               ),
             ),
             if (admin.zones.isEmpty)
@@ -69,7 +135,7 @@ class ParkingZonesScreen extends StatelessWidget {
                 ),
               )
             else
-              for (final zone in admin.zones) ...[
+              for (final zone in zones) ...[
                 _ZoneCard(zone: zone),
                 const SizedBox(height: 10),
               ],
@@ -114,7 +180,7 @@ class _ZoneCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
+                    child: TrText(
                       zone.name,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
@@ -126,29 +192,29 @@ class _ZoneCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 6),
-              Text(
+              TrText(
                 '${zone.district} · ${zone.totalSpots} spots · $free free',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: 4),
-              Text(
+              TrText(
                 '${formatMinutesOfDay(zone.opensAtMinutes)} – '
                 '${formatMinutesOfDay(zone.closesAtMinutes)} · '
-                '${Formatters.money(zone.ratePerHour)}/h · '
-                '${zone.billingFractionMinutes} min fraction',
+                '${Formatters.money(zone.ratePerHour * zone.billingFractionMinutes / 60)}'
+                ' / ${zone.billingFractionMinutes} min',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 4),
               Row(
                 children: [
                   Expanded(
-                    child: Text(
+                    child: TrText(
                       '${zone.allowedTypes.map((t) => t.label).join(' · ')}\n'
                       '${zone.authorizedProfiles.map((p) => p.label).join(' · ')}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),
-                  const Text(
+                  const TrText(
                     'Edit',
                     style: TextStyle(color: AppColors.primary, fontSize: 14),
                   ),

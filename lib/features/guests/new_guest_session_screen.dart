@@ -1,3 +1,6 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
@@ -6,6 +9,8 @@ import '../../core/utils/formatters.dart';
 import '../../core/widgets/cards.dart';
 import '../../core/widgets/page_layout.dart';
 import '../../data/models/guest_session.dart';
+import 'guest_payment_selector.dart';
+import '../../data/models/parking_spot.dart';
 import '../../data/repositories/parking_repository.dart';
 import '../../domain/parking_rules.dart';
 
@@ -27,7 +32,9 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
   VehicleType _vehicleType = VehicleType.car;
   PhysicalPaymentMethod _paymentMethod = PhysicalPaymentMethod.cash;
   String? _spotId;
+  String? _floorId;
   Duration _duration = const Duration(hours: 2);
+  Timer? _clockTimer;
   bool _saving = false;
   String? _error;
 
@@ -45,19 +52,64 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
   void initState() {
     super.initState();
     _spotId = widget.initialSpotId;
+    _clockTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => setState(() {}),
+    );
   }
 
   @override
   void dispose() {
+    _clockTimer?.cancel();
     _plate.dispose();
     _color.dispose();
     super.dispose();
   }
 
+  Future<String?> _pick(String title, List<Widget> items) =>
+      showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: FractionallySizedBox(
+            heightFactor: .72,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: TrText(
+                    title,
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: items,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
   Future<void> _submit() async {
+    if (_saving) return;
     FocusScope.of(context).unfocus();
     setState(() => _error = null);
     if (!_formKey.currentState!.validate()) return;
+    final spotId = _spotId;
+    final admin = AdminScope.of(context);
+    final spot = spotId == null ? null : admin.spotById(spotId);
+    if (spot == null ||
+        !spot.canStartGuestSession ||
+        admin.zoneById(spot.zoneId)?.isActive != true) {
+      setState(() => _error = 'Choose an available parking spot.');
+      return;
+    }
 
     setState(() => _saving = true);
     try {
@@ -66,7 +118,7 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
           plate: _plate.text,
           vehicleType: _vehicleType,
           color: _color.text,
-          spotId: _spotId!,
+          spotId: spot.id,
           expectedDuration: _duration,
           paymentMethod: _paymentMethod,
         ),
@@ -74,7 +126,7 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
+          content: TrText(
             'Guest session ${session.id} started for ${session.plate} '
             'at ${session.spotCode}',
           ),
@@ -95,16 +147,27 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
   @override
   Widget build(BuildContext context) {
     final admin = AdminScope.of(context);
-    final assignable = admin.spots
-        .where((s) => admin.zoneById(s.zoneId)?.isActive ?? false)
-        .toList();
-    final availableCount = assignable
-        .where((s) => s.canStartGuestSession)
-        .length;
-    final selectedSpot = _spotId == null ? null : admin.spotById(_spotId!);
+    final floors = admin.zones.where((zone) => zone.isActive).toList();
+    final requestedFloor =
+        _floorId ??
+        (widget.initialSpotId == null
+            ? null
+            : admin.spotById(widget.initialSpotId!)?.zoneId);
+    final floorId = floors.any((zone) => zone.id == requestedFloor)
+        ? requestedFloor
+        : null;
+    final assignable = floorId == null
+        ? []
+        : admin
+              .spotsOfZone(floorId)
+              .where((spot) => spot.canStartGuestSession)
+              .toList();
+    final selectedSpot = assignable
+        .where((spot) => spot.id == _spotId)
+        .firstOrNull;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('New guest session')),
+      appBar: AppBar(title: const TrText('New guest session')),
       body: SafeArea(
         child: SingleChildScrollView(
           child: PageContainer(
@@ -113,12 +176,12 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
+                  TrText(
                     'Register external vehicle',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 6),
-                  Text(
+                  TrText(
                     '${admin.facilityName} · create a manual assignment '
                     'before the vehicle enters.',
                     style: Theme.of(context).textTheme.bodySmall,
@@ -131,8 +194,8 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
                     textInputAction: TextInputAction.next,
                     maxLength: 8,
                     decoration: const InputDecoration(
-                      labelText: 'License plate',
-                      hintText: 'B7N-216',
+                      label: TrText('License plate'),
+                      hint: TrText('B7N-216'),
                       counterText: '',
                     ),
                     validator: ParkingRules.validatePlate,
@@ -148,13 +211,13 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
                             initialValue: _vehicleType,
                             isExpanded: true,
                             decoration: const InputDecoration(
-                              labelText: 'Vehicle type',
+                              label: TrText('Vehicle type'),
                             ),
                             items: [
                               for (final type in VehicleType.values)
                                 DropdownMenuItem(
                                   value: type,
-                                  child: Text(type.label),
+                                  child: TrText(type.label),
                                 ),
                             ],
                             onChanged: (value) => setState(
@@ -169,86 +232,151 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
                             controller: _color,
                             textInputAction: TextInputAction.next,
                             decoration: const InputDecoration(
-                              labelText: 'Color',
-                              hintText: 'Optional',
+                              label: TrText('Color'),
+                              hint: TrText('Optional'),
                             ),
                           ),
                         ),
                       ],
                     ),
                   const SizedBox(height: 14),
-                  DropdownButtonFormField<String>(
+                  _PickerField(
+                    key: ValueKey(('guest-floor', floorId)),
+                    label: 'Parking floor / zone',
+                    value: floors
+                        .where((floor) => floor.id == floorId)
+                        .firstOrNull
+                        ?.name,
+                    hint: floors.isEmpty
+                        ? 'No active floors or zones'
+                        : 'Choose a floor or zone',
+                    onTap: _saving || floors.isEmpty
+                        ? null
+                        : () async {
+                            final floor = await _pick('Select parking floor', [
+                              for (final floor in floors)
+                                InfoRow(
+                                  title: floor.name,
+                                  subtitle:
+                                      '${admin.spotsOfZone(floor.id).where((spot) => spot.canStartGuestSession).length} available spots',
+                                  trailingWidget: Icon(
+                                    floor.id == floorId
+                                        ? Icons.check
+                                        : Icons.chevron_right,
+                                  ),
+                                  onTap: () =>
+                                      Navigator.of(context).pop(floor.id),
+                                ),
+                            ]);
+                            if (!mounted || floor == null || floor == floorId) {
+                              return;
+                            }
+                            setState(() {
+                              _floorId = floor;
+                              _spotId = null;
+                            });
+                          },
+                  ),
+                  const SizedBox(height: 14),
+                  _PickerField(
                     key: const Key('guest-spot'),
-                    initialValue: _spotId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Parking spot',
-                    ),
-                    hint: const Text('Select an available spot'),
-                    items: [
-                      for (final spot in assignable)
-                        DropdownMenuItem(
-                          value: spot.id,
-                          enabled: spot.canStartGuestSession,
-                          child: Text(
-                            '${spot.code} · ${spot.type.label} · '
-                            '${spot.canStartGuestSession ? spot.availability.label : spot.availabilityReasonLabel}',
-                            style: TextStyle(
-                              color: spot.canStartGuestSession
-                                  ? AppColors.textPrimary
-                                  : AppColors.textMuted,
-                            ),
-                          ),
-                        ),
-                    ],
-                    onChanged: (value) => setState(() => _spotId = value),
-                    validator: (value) {
-                      if (value == null) return 'Select a parking spot';
-                      final spot = admin.spotById(value);
-                      if (spot == null || !spot.canStartGuestSession) {
-                        return 'Select an Available spot';
-                      }
-                      return null;
-                    },
+                    label: 'Parking spot',
+                    value: selectedSpot == null
+                        ? null
+                        : '${selectedSpot.code} · ${selectedSpot.type.label}',
+                    hint: floorId == null
+                        ? 'Choose a floor first'
+                        : assignable.isEmpty
+                        ? 'No available spots on this floor'
+                        : 'Choose an available spot',
+                    onTap: _saving || assignable.isEmpty
+                        ? null
+                        : () async {
+                            final groups = <String, List<ParkingSpot>>{};
+                            for (final spot in assignable) {
+                              final row = RegExp(r'^([A-Za-z]+)[- ]')
+                                  .firstMatch(spot.code)
+                                  ?.group(1)
+                                  ?.toUpperCase();
+                              (groups[row ?? 'Other'] ??= []).add(spot);
+                            }
+                            final spotId = await _pick('Select parking spot', [
+                              for (final entry in groups.entries) ...[
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    4,
+                                    12,
+                                    0,
+                                    4,
+                                  ),
+                                  child: TrText(
+                                    entry.key == 'Other'
+                                        ? 'Other spots'
+                                        : 'Row ${entry.key}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall,
+                                  ),
+                                ),
+                                SectionCard(
+                                  children: [
+                                    for (final spot in entry.value)
+                                      InfoRow(
+                                        title: spot.code,
+                                        subtitle: spot.type.label,
+                                        trailingWidget: Icon(
+                                          spot.id == selectedSpot?.id
+                                              ? Icons.check
+                                              : Icons.chevron_right,
+                                        ),
+                                        onTap: () =>
+                                            Navigator.of(context).pop(spot.id),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ]);
+                            if (mounted && spotId != null) {
+                              setState(() => _spotId = spotId);
+                            }
+                          },
                   ),
                   if (selectedSpot != null) ...[
                     const SizedBox(height: 6),
-                    Text(
+                    TrText(
                       '${admin.zoneById(selectedSpot.zoneId)?.name ?? ''} · '
                       'sensor ${selectedSpot.sensorHealth.label.toLowerCase()}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ],
                   const SizedBox(height: 14),
-                  if (admin.usesLiveData)
-                    DropdownButtonFormField<PhysicalPaymentMethod>(
-                      initialValue: _paymentMethod,
-                      decoration: const InputDecoration(
-                        labelText: 'Payment method at exit',
-                      ),
-                      items: [
-                        for (final method in PhysicalPaymentMethod.values)
-                          DropdownMenuItem(
-                            value: method,
-                            child: Text(method.label),
-                          ),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() => _paymentMethod = value);
-                        }
-                      },
-                    )
-                  else
+                  if (admin.usesLiveData) ...[
+                    InfoRow(
+                      title: 'Entry time',
+                      trailing: Formatters.time(admin.now),
+                    ),
+                    const InfoRow(
+                      title: 'Exit time',
+                      trailing: 'Recorded at checkout',
+                    ),
+                    const SizedBox(height: 8),
+                    const TrText('Payment method at exit'),
+                    const SizedBox(height: 6),
+                    GuestPaymentSelector(
+                      selected: _paymentMethod,
+                      onSelected: (value) =>
+                          setState(() => _paymentMethod = value),
+                    ),
+                  ] else
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: InputDecorator(
                             decoration: const InputDecoration(
-                              labelText: 'Start time',
+                              label: TrText('Start time'),
                             ),
-                            child: Text('Now · ${Formatters.time(admin.now)}'),
+                            child: TrText('Now · ${Formatters.time(admin.now)}'),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -258,13 +386,13 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
                             initialValue: _duration,
                             isExpanded: true,
                             decoration: const InputDecoration(
-                              labelText: 'Expected duration',
+                              label: TrText('Expected duration'),
                             ),
                             items: [
                               for (final d in _durations)
                                 DropdownMenuItem(
                                   value: d,
-                                  child: Text(Formatters.duration(d)),
+                                  child: TrText(Formatters.duration(d)),
                                 ),
                             ],
                             onChanged: (value) =>
@@ -277,8 +405,9 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
                   NoticeCard(
                     title: 'Assignment rules',
                     message:
-                        'Only Available spots can start a session '
-                        '($availableCount now). Reserved, Occupied and '
+                        'Only Available spots can start a session. '
+                        '${floorId == null ? '' : '${assignable.length} available on this floor. '}'
+                        'Reserved, Occupied and '
                         'Unavailable spots are blocked. No Driver account, '
                         'reservation or digital payment is created; payment '
                         'is collected at the exit.',
@@ -292,7 +421,7 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
                         color: AppColors.dangerMuted,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
+                      child: TrText(
                         _error!,
                         style: const TextStyle(color: AppColors.danger),
                       ),
@@ -301,14 +430,14 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
                   ],
                   FilledButton(
                     key: const Key('guest-start'),
-                    onPressed: _saving || availableCount == 0 ? null : _submit,
+                    onPressed: _saving || selectedSpot == null ? null : _submit,
                     child: _saving
                         ? const SizedBox(
                             width: 22,
                             height: 22,
                             child: CircularProgressIndicator(strokeWidth: 2.4),
                           )
-                        : const Text('Start guest session'),
+                        : const TrText('Start guest session'),
                   ),
                 ],
               ),
@@ -318,4 +447,45 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
       ),
     );
   }
+}
+
+class _PickerField extends StatelessWidget {
+  const _PickerField({
+    super.key,
+    required this.label,
+    this.value,
+    required this.hint,
+    this.onTap,
+  });
+  final String label;
+  final String? value;
+  final String hint;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    borderRadius: BorderRadius.circular(12),
+    onTap: onTap,
+    child: InputDecorator(
+      decoration: InputDecoration(label: TrText(label), enabled: onTap != null),
+      child: Row(
+        children: [
+          Expanded(
+            child: TrText(
+              value ?? hint,
+              style: TextStyle(
+                color: onTap == null || value == null
+                    ? AppColors.textMuted
+                    : AppColors.textPrimary,
+              ),
+            ),
+          ),
+          Icon(
+            Icons.expand_more,
+            color: onTap == null ? AppColors.textMuted : AppColors.textPrimary,
+          ),
+        ],
+      ),
+    ),
+  );
 }

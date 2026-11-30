@@ -1,26 +1,33 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/admin_navigation.dart';
 import '../../app/app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/cards.dart';
 import '../../core/widgets/choice_chip_bar.dart';
 import '../../core/widgets/page_layout.dart';
 import '../../core/widgets/state_views.dart';
 import '../../core/widgets/status_badge.dart';
 import '../../data/models/parking_spot.dart';
-import '../../data/models/parking_zone.dart';
+import '../../data/models/employee_assignment.dart';
+import '../../data/models/operational_alert.dart';
+import '../../data/remote/remote_parking_repository.dart';
 import '../../domain/parking_rules.dart';
 import '../../data/models/monitoring.dart';
 import '../../data/repositories/monitoring_repository.dart';
 import '../../state/monitoring_controller.dart';
 import '../billing/plans_screen.dart';
 import '../guests/new_guest_session_screen.dart';
+import '../alerts/alert_detail_screen.dart';
+import '../alerts/alert_widgets.dart';
 import '../shell/account_sheet.dart';
-import 'zone_occupancy_detail_screen.dart';
+import '../shell/employees_screen.dart';
 import 'spot_widgets.dart';
+import 'spot_report_screen.dart';
 
-enum SpotFilter { all, available, issues }
+enum SpotFilter { available, issues, ev, covered }
 
 /// Live occupancy map grouped by zone (mockup 16, US05 and US07 scenario 2).
 class OccupancyScreen extends StatefulWidget {
@@ -30,11 +37,168 @@ class OccupancyScreen extends StatefulWidget {
   State<OccupancyScreen> createState() => _OccupancyScreenState();
 }
 
+class _SpotProblemCarousel extends StatefulWidget {
+  const _SpotProblemCarousel({required this.reports, required this.onOpen});
+
+  final List<OperationalAlert> reports;
+  final ValueChanged<OperationalAlert> onOpen;
+
+  @override
+  State<_SpotProblemCarousel> createState() => _SpotProblemCarouselState();
+}
+
+class _SpotProblemCarouselState extends State<_SpotProblemCarousel> {
+  String? _selected;
+  double _drag = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final reports = widget.reports;
+    final selected = reports.indexWhere((report) => report.id == _selected);
+    final index = selected < 0 ? 0 : selected;
+    final report = reports[index];
+    final multiple = reports.length > 1;
+    final title =
+        report.sensorOrigin || report.type.category == AlertCategory.sensor
+        ? 'Sensor issue'
+        : report.type == AlertType.spotProblem ||
+              report.type == AlertType.spotMaintenance
+        ? 'Spot report'
+        : 'Occupancy issue';
+
+    void move(int step) {
+      final next = index + step;
+      if (next >= 0 && next < reports.length) {
+        setState(() => _selected = reports[next].id);
+      }
+    }
+
+    return SectionCard(
+      children: [
+        if (multiple)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              IconButton(
+                tooltip: context.tr('Previous problem'),
+                onPressed: index == 0 ? null : () => move(-1),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              TrText('Problem ${index + 1} of ${reports.length}'),
+              IconButton(
+                tooltip: context.tr('Next problem'),
+                onPressed: index == reports.length - 1 ? null : () => move(1),
+                icon: const Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: multiple ? (_) => _drag = 0 : null,
+          onHorizontalDragUpdate: multiple
+              ? (details) => _drag += details.primaryDelta ?? 0
+              : null,
+          onHorizontalDragEnd: multiple
+              ? (details) {
+                  final velocity = details.primaryVelocity ?? 0;
+                  if (_drag.abs() >= 40) {
+                    move(_drag < 0 ? 1 : -1);
+                  } else if (velocity.abs() >= 250) {
+                    move(velocity < 0 ? 1 : -1);
+                  }
+                }
+              : null,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: Column(
+              key: ValueKey(report.id),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                InfoRow(
+                  title: title,
+                  trailingWidget: StatusBadge(
+                    label: report.type == AlertType.spotMaintenance
+                        ? 'Maintenance'
+                        : report.severity.label,
+                    tone: report.type == AlertType.spotMaintenance
+                        ? BadgeTone.plain
+                        : alertSeverityTone(report.severity),
+                  ),
+                ),
+                if (report.reportReason case final reason?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: Column(
+                      children: [
+                        _ProblemField(label: 'Reason', value: reason),
+                        _ProblemField(
+                          label: 'Failure type',
+                          value: report.failureType,
+                        ),
+                        _ProblemField(label: 'Note', value: report.reportNote),
+                      ],
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: TrText(
+                      report.description,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => widget.onOpen(report),
+                    child: const TrText('View alert'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProblemField extends StatelessWidget {
+  const _ProblemField({required this.label, required this.value});
+
+  final String label;
+  final String? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 96, child: TrText(label, style: theme.labelMedium)),
+          Expanded(
+            child: TrText(
+              value?.isNotEmpty == true ? value! : '—',
+              style: theme.bodyMedium,
+              maxLines: label == 'Note' ? 2 : 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _OccupancyScreenState extends State<OccupancyScreen> {
   final _searchController = TextEditingController();
-  SpotFilter _filter = SpotFilter.all;
-  String? _zoneId;
+  final _filters = <SpotFilter>{};
   String _query = '';
+  String? _visibleFloor;
+  double _floorDrag = 0;
 
   @override
   void dispose() {
@@ -47,12 +211,17 @@ class _OccupancyScreenState extends State<OccupancyScreen> {
         !spot.code.toLowerCase().contains(_query.toLowerCase())) {
       return false;
     }
-    return switch (_filter) {
-      SpotFilter.all => true,
-      SpotFilter.available => spot.occupancy == OccupancyStatus.available,
-      SpotFilter.issues =>
-        spot.hasIssue || spot.availability == SpotAvailability.unavailable,
-    };
+    return _filters.every(
+      (filter) => switch (filter) {
+        SpotFilter.available => spot.availability == SpotAvailability.available,
+        SpotFilter.issues =>
+          spot.hasIssue ||
+              spot.availability == SpotAvailability.unavailable ||
+              spot.availability == SpotAvailability.maintenance,
+        SpotFilter.ev => spot.type == SpotType.ev || spot.hasEvCharger,
+        SpotFilter.covered => spot.type == SpotType.covered || spot.hasCover,
+      },
+    );
   }
 
   Future<void> _monitorAction(Future<Object?> Function() action) async {
@@ -130,64 +299,84 @@ class _OccupancyScreenState extends State<OccupancyScreen> {
   @override
   Widget build(BuildContext context) {
     final admin = AdminScope.of(context);
-    final monitoring = AppScope.of(context).monitoring;
-    final zones = admin.zones
-        .where((z) => _zoneId == null || z.id == _zoneId)
-        .toList();
-    final scopeSpots = _zoneId == null
-        ? admin.spots
-        : admin.spotsOfZone(_zoneId!);
+    final zones = [...admin.zones]
+      ..sort((a, b) {
+        final order = (a.createdAt?.microsecondsSinceEpoch ?? 0).compareTo(
+          b.createdAt?.microsecondsSinceEpoch ?? 0,
+        );
+        return order == 0 ? a.id.compareTo(b.id) : order;
+      });
+    final scopeSpots = admin.spots;
     final occupied = ParkingRules.physicallyOccupied(scopeSpots);
     final available = scopeSpots
         .where((s) => s.occupancy == OccupancyStatus.available)
         .length;
-    final unassigned = _zoneId == null
-        ? admin.spots.where((s) => admin.zoneById(s.zoneId) == null).toList()
-        : const <ParkingSpot>[];
+    final unassigned = admin.spots
+        .where((s) => admin.zoneById(s.zoneId) == null)
+        .toList();
     final groups =
-        <({String title, String? zoneId, List<ParkingSpot> spots, int total})>[
+        <({String? zoneId, String title, List<ParkingSpot> spots, int total})>[
           for (final zone in zones)
             (
-              title: zone.name,
               zoneId: zone.id,
+              title: zone.name,
               spots: admin.spotsOfZone(zone.id).where(_matches).toList(),
               total: zone.totalSpots,
             ),
-          if (unassigned.isNotEmpty)
-            (
-              title: 'Unassigned spots',
-              zoneId: null,
-              spots: unassigned.where(_matches).toList(),
-              total: unassigned.length,
-            ),
         ].where((g) => g.spots.isNotEmpty).toList();
+    final unassignedMatches = unassigned.where(_matches).toList();
     final updatedAt = admin.snapshot?.updatedAt ?? admin.now;
-    final scopeName = _zoneId == null
-        ? 'All zones'
-        : admin.zoneById(_zoneId!)?.name ?? 'Zone';
+    final selectedIndex = groups.indexWhere(
+      (group) => (group.zoneId ?? group.title) == _visibleFloor,
+    );
+    final floorIndex = selectedIndex < 0 ? 0 : selectedIndex;
+    final floor = groups.isEmpty ? null : groups[floorIndex];
+    final multipleFloors = groups.length > 1;
+    void moveFloor(int offset) {
+      final next = floorIndex + offset;
+      if (next < 0 || next >= groups.length) return;
+      final group = groups[next];
+      setState(() => _visibleFloor = group.zoneId ?? group.title);
+    }
 
-    return ListenableBuilder(
-      listenable: monitoring,
-      builder: (context, _) {
-        if (monitoring.forbidden) {
-          return ErrorView(
-            message: '${monitoring.error ?? 'Access denied.'} (HTTP 403)',
-          );
-        }
-        return RefreshIndicator(
-          onRefresh: () async {
-            await Future.wait([admin.refresh(), monitoring.refresh()]);
-          },
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: PageContainer(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ScreenHeader(
-                    title: 'Live occupancy',
-                    subtitle: '${admin.facilityName} · real-time spot status',
-                    onProfileTap: () => showAccountSheet(context),
+    final liveParking = admin.liveParking;
+    return RefreshIndicator(
+      onRefresh: () async {
+        liveParking?.invalidateOccupancyPlans();
+        await admin.refresh();
+      },
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: PageContainer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ScreenHeader(
+                title: 'Live occupancy',
+                subtitle: '${admin.facilityName} · real-time spot status',
+                onProfileTap: () => showAccountSheet(context),
+              ),
+              TextField(
+                key: const Key('spot-search'),
+                controller: _searchController,
+                onChanged: (value) => setState(() => _query = value.trim()),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hint: TrText('Search parking spot'),
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: context.tr('Clear search'),
+                          icon: const Icon(Icons.close),
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                        ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(28),
+                    borderSide: BorderSide.none,
                   ),
                   TextField(
                     key: const Key('spot-search'),
@@ -217,237 +406,150 @@ class _OccupancyScreenState extends State<OccupancyScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  ChoiceChipBar<SpotFilter>(
-                    options: const [
-                      ChipOption(SpotFilter.all, 'All'),
-                      ChipOption(SpotFilter.available, 'Available'),
-                      ChipOption(SpotFilter.issues, 'Issues'),
-                    ],
-                    selected: _filter,
-                    onSelected: (value) => setState(() => _filter = value),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const SpotLegend(),
+              const SizedBox(height: 14),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: TrText(
+                  'Filter spots',
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (filter, label) in const [
+                      (SpotFilter.available, 'Available'),
+                      (SpotFilter.issues, 'Issues'),
+                      (SpotFilter.ev, 'EV'),
+                      (SpotFilter.covered, 'Covered'),
+                    ])
+                      SelectableChip(
+                        label: label,
+                        selected: _filters.contains(filter),
+                        onTap: () => setState(() {
+                          if (!_filters.remove(filter)) {
+                            _filters.add(filter);
+                          }
+                        }),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (floor == null && unassignedMatches.isEmpty)
+                const Card(
+                  child: EmptyView(
+                    icon: Icons.search_off,
+                    title: 'No spots match the filters',
+                    message: 'Change the filter or search another code.',
                   ),
-                  const SizedBox(height: 8),
-                  ChoiceChipBar<String?>(
-                    options: [
-                      const ChipOption(null, 'All zones'),
-                      for (final zone in admin.zones)
-                        ChipOption(zone.id, zone.name),
-                    ],
-                    selected: _zoneId,
-                    onSelected: (value) => setState(() => _zoneId = value),
-                  ),
-                  const SizedBox(height: 12),
-                  const SpotLegend(),
-                  const SizedBox(height: 12),
-                  if (monitoring.error != null)
-                    Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.cloud_off),
-                        title: Text(
-                          '${monitoring.error}'
-                          '${monitoring.errorStatus == null ? '' : ' (HTTP ${monitoring.errorStatus})'}',
-                        ),
-                        trailing: IconButton(
-                          tooltip: 'Retry monitoring',
-                          onPressed: monitoring.loading
-                              ? null
-                              : monitoring.load,
-                          icon: const Icon(Icons.refresh),
-                        ),
+                )
+              else if (floor != null) ...[
+                if (multipleFloors)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      IconButton(
+                        tooltip: context.tr('Previous floor'),
+                        onPressed: floorIndex == 0 ? null : () => moveFloor(-1),
+                        icon: const Icon(Icons.chevron_left),
                       ),
-                    ),
-                  if (admin.zones.isEmpty)
-                    const Card(
-                      child: EmptyView(
-                        icon: Icons.location_off_outlined,
-                        title: 'No parking zones',
-                        message:
-                            'No zones are assigned to this parking tenant.',
-                      ),
-                    )
-                  else if (scopeSpots.isEmpty)
-                    Card(
-                      child: EmptyView(
-                        icon: Icons.local_parking_outlined,
-                        title: _zoneId == null
-                            ? 'No parking spots'
-                            : 'This zone has no spots',
-                        message:
-                            'Add parking spots to view physical occupancy.',
-                      ),
-                    )
-                  else if (groups.isEmpty)
-                    const Card(
-                      child: EmptyView(
-                        icon: Icons.search_off,
-                        title: 'No spots match the filters',
-                        message: 'Change the filter or search another code.',
-                      ),
-                    )
-                  else
-                    for (final group in groups) ...[
-                      ZoneSpotsCard(
-                        title: group.title,
-                        totalSpots: group.total,
-                        spots: group.spots,
-                        showLane: _filter == SpotFilter.all && _query.isEmpty,
-                        onTitleTap: group.zoneId == null
+                      TrText('Floor ${floorIndex + 1} of ${groups.length}'),
+                      IconButton(
+                        tooltip: context.tr('Next floor'),
+                        onPressed: floorIndex == groups.length - 1
                             ? null
-                            : () => pushAdminPage<void>(
-                                context,
-                                ZoneOccupancyDetailScreen(zoneId: group.zoneId),
-                              ),
-                        onSpotTap: (spot) => showSpotDetails(context, spot),
+                            : () => moveFloor(1),
+                        icon: const Icon(Icons.chevron_right),
                       ),
-                      const SizedBox(height: 12),
                     ],
-                  _LiveSummaryCard(
-                    title: '${admin.facilityName} · $scopeName',
-                    occupied: occupied,
-                    total: scopeSpots.length,
-                    available: available,
-                    updatedAt: updatedAt,
-                    stale: admin.error != null || monitoring.error != null,
                   ),
-                  const SizedBox(height: 12),
-                  Card(
-                    child: Column(
-                      children: [
-                        ListTile(
-                          leading: const Icon(Icons.sensors),
-                          title: const Text('Monitoring sensors'),
-                          subtitle: Text(
-                            '${monitoring.sensors.where((s) => s.status == SensorStatus.active).length} active · '
-                            '${monitoring.sensors.length} registered',
-                          ),
-                          trailing: IconButton(
-                            tooltip: 'Record capacity snapshot',
-                            onPressed: monitoring.loading
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragStart: multipleFloors
+                      ? (_) => _floorDrag = 0
+                      : null,
+                  onHorizontalDragUpdate: multipleFloors
+                      ? (details) {
+                          _floorDrag += details.primaryDelta ?? 0;
+                        }
+                      : null,
+                  onHorizontalDragEnd: multipleFloors
+                      ? (details) {
+                          final velocity = details.primaryVelocity ?? 0;
+                          if (_floorDrag.abs() >= 40) {
+                            moveFloor(_floorDrag < 0 ? 1 : -1);
+                          } else if (velocity.abs() >= 250) {
+                            moveFloor(velocity < 0 ? 1 : -1);
+                          }
+                        }
+                      : null,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    child: FutureBuilder<FloorPlanPreview?>(
+                      key: ValueKey(floor.zoneId ?? floor.title),
+                      future: floor.zoneId == null
+                          ? null
+                          : liveParking?.occupancyFloorPlan(floor.zoneId!),
+                      builder: (context, snapshot) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (snapshot.hasError ||
+                              snapshot.data?.imageError != null)
+                            const NoticeCard(
+                              message: 'Could not load the floor plan. Pull down to retry.',
+                            ),
+                          ZoneSpotsCard(
+                            title: floor.title,
+                            totalSpots: floor.total,
+                            spots: floor.spots,
+                            plan: snapshot.data,
+                            loadingPlan:
+                                snapshot.connectionState ==
+                                ConnectionState.waiting,
+                            allowInlineZoom: !multipleFloors,
+                            onExpand: floor.zoneId == null
                                 ? null
-                                : () => _monitorAction(
-                                    () => monitoring.createCapacitySnapshot(
-                                      zoneId: _zoneId,
+                                : () => pushAdminPage<void>(
+                                    context,
+                                    _ZoneOccupancyDetails(
+                                      zoneId: floor.zoneId!,
                                     ),
                                   ),
-                            icon: const Icon(Icons.add_chart),
+                            showLane: _filters.isEmpty && _query.isEmpty,
+                            onSpotTap: (spot) => showSpotDetails(context, spot),
                           ),
-                        ),
-                        const Divider(height: 1),
-                        for (final conflict in monitoring.conflicts)
-                          if (conflict.status == MonitoringStatus.open ||
-                              conflict.status == MonitoringStatus.acknowledged)
-                            ListTile(
-                              leading: const Icon(Icons.warning_amber_outlined),
-                              title: Text(
-                                '${conflict.conflictType.name} · ${conflict.spotId}',
-                              ),
-                              subtitle: Text(
-                                '${conflict.severity} · ${conflict.status.name}',
-                              ),
-                              trailing: PopupMenuButton<String>(
-                                onSelected: (action) => _monitorAction(
-                                  () => action == 'acknowledge'
-                                      ? monitoring.acknowledgeConflict(
-                                          conflict.conflictId,
-                                        )
-                                      : monitoring.resolveConflict(
-                                          conflict.conflictId,
-                                        ),
-                                ),
-                                itemBuilder: (context) => [
-                                  if (conflict.status == MonitoringStatus.open)
-                                    const PopupMenuItem(
-                                      value: 'acknowledge',
-                                      child: Text('Acknowledge'),
-                                    ),
-                                  const PopupMenuItem(
-                                    value: 'resolve',
-                                    child: Text('Resolve'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        for (final alert in monitoring.alerts)
-                          if (alert.status == MonitoringStatus.open ||
-                              alert.status == MonitoringStatus.acknowledged)
-                            ListTile(
-                              leading: const Icon(
-                                Icons.notifications_active_outlined,
-                              ),
-                              title: Text(
-                                '${alert.alertType.name} · ${alert.spotId}',
-                              ),
-                              subtitle: Text(
-                                '${alert.severity} · ${alert.status.name}',
-                              ),
-                              trailing: PopupMenuButton<String>(
-                                onSelected: (action) {
-                                  if (action == 'acknowledge') {
-                                    _monitorAction(
-                                      () => monitoring.acknowledgeAlert(
-                                        alert.alertId,
-                                      ),
-                                    );
-                                  } else if (action == 'close') {
-                                    _closeAlert(monitoring, alert);
-                                  } else {
-                                    _showEvidence(monitoring, alert);
-                                  }
-                                },
-                                itemBuilder: (context) => [
-                                  if (alert.status == MonitoringStatus.open)
-                                    const PopupMenuItem(
-                                      value: 'acknowledge',
-                                      child: Text('Acknowledge'),
-                                    ),
-                                  const PopupMenuItem(
-                                    value: 'close',
-                                    child: Text('Close'),
-                                  ),
-                                  const PopupMenuItem(
-                                    value: 'evidence',
-                                    child: Text('View evidence'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        for (final snapshot in monitoring.snapshots.take(3))
-                          ListTile(
-                            leading: const Icon(Icons.history),
-                            title: Text(
-                              '${snapshot.occupiedCount}/${snapshot.totalCount} occupied · ${snapshot.percentage}%',
-                            ),
-                            subtitle: Text(
-                              snapshot.observedAt?.toLocal().toString() ??
-                                  'Unknown time',
-                            ),
-                          ),
-                        for (final alert in monitoring.capacityAlerts)
-                          if (alert.status == MonitoringStatus.open)
-                            ListTile(
-                              leading: const Icon(Icons.pie_chart_outline),
-                              title: Text(
-                                'Capacity ${alert.occupancyPercentage}%'
-                                '${alert.zoneId == null ? '' : ' · ${alert.zoneId}'}',
-                              ),
-                              subtitle: Text(
-                                'Threshold ${alert.thresholdPercentage}%',
-                              ),
-                              trailing: IconButton(
-                                tooltip: 'Acknowledge',
-                                onPressed: () => _monitorAction(
-                                  () => monitoring.acknowledgeCapacityAlert(
-                                    alert.capacityAlertId,
-                                  ),
-                                ),
-                                icon: const Icon(Icons.check),
-                              ),
-                            ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (unassignedMatches.isNotEmpty) ...[
+                ZoneSpotsCard(
+                  title: 'Unassigned spots',
+                  totalSpots: unassigned.length,
+                  spots: unassignedMatches,
+                  onSpotTap: (spot) => showSpotDetails(context, spot),
+                ),
+                const SizedBox(height: 12),
+              ],
+              _LiveSummaryCard(
+                title: '${admin.facilityName} · All zones',
+                occupied: occupied,
+                total: scopeSpots.length,
+                available: available,
+                updatedAt: updatedAt,
+                stale: admin.error != null,
               ),
             ),
           ),
@@ -479,7 +581,7 @@ class _LiveSummaryCard extends StatelessWidget {
     Widget figure(String value, String label, Color color) => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
+        TrText(
           value,
           style: TextStyle(
             color: color,
@@ -488,7 +590,7 @@ class _LiveSummaryCard extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 4),
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
+        TrText(label, style: Theme.of(context).textTheme.bodySmall),
       ],
     );
 
@@ -501,7 +603,7 @@ class _LiveSummaryCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
+                  child: TrText(
                     title,
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
@@ -542,309 +644,468 @@ class _LiveSummaryCard extends StatelessWidget {
 }
 
 /// Bottom sheet with the independent occupancy, reservation and sensor states.
-Future<void> showSpotDetails(BuildContext context, ParkingSpot spot) {
+enum _ZoneDetailFilter { all, available, occupied, issues }
+
+class _ZoneOccupancyDetails extends StatefulWidget {
+  const _ZoneOccupancyDetails({required this.zoneId});
+
+  final String zoneId;
+
+  @override
+  State<_ZoneOccupancyDetails> createState() => _ZoneOccupancyDetailsState();
+}
+
+class _ZoneOccupancyDetailsState extends State<_ZoneOccupancyDetails> {
+  _ZoneDetailFilter _filter = _ZoneDetailFilter.all;
+
+  @override
+  Widget build(BuildContext context) {
+    final admin = AdminScope.of(context);
+    final zone = admin.zoneById(widget.zoneId);
+    final spots = admin.spotsOfZone(widget.zoneId)
+      ..sort((a, b) => a.code.compareTo(b.code));
+    final visible = spots
+        .where(
+          (spot) => switch (_filter) {
+            _ZoneDetailFilter.all => true,
+            _ZoneDetailFilter.available =>
+              spot.availability == SpotAvailability.available,
+            _ZoneDetailFilter.occupied =>
+              spot.availability == SpotAvailability.occupied,
+            _ZoneDetailFilter.issues =>
+              spot.hasIssue ||
+                  spot.availability == SpotAvailability.unavailable ||
+                  spot.availability == SpotAvailability.maintenance,
+          },
+        )
+        .toList();
+    final lastUpdate = admin.snapshot?.updatedAt;
+    final theme = Theme.of(context);
+    const metrics = [
+      (SpotAvailability.occupied, AppColors.textPrimary),
+      (SpotAvailability.available, AppColors.success),
+      (SpotAvailability.reserved, AppColors.spotReserved),
+      (SpotAvailability.unavailable, AppColors.danger),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(title: const TrText('Zone occupancy')),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: admin.refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              TrText(admin.facilityName, style: theme.textTheme.headlineSmall),
+              const SizedBox(height: 4),
+              TrText(
+                [
+                  zone?.name ?? 'Zone',
+                  if (lastUpdate != null)
+                    'Updated ${Formatters.relative(lastUpdate, admin.now)}',
+                ].join(' · '),
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final (status, color) in metrics)
+                    Expanded(
+                      child: Card(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 10,
+                          ),
+                          child: Column(
+                            children: [
+                              TrText(
+                                '${spots.where((spot) => spot.availability == status).length}',
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  color: color,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: TrText(
+                                  status.label,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const NoticeCard(
+                message: 'Tap a spot to see occupancy, reservation, guest session and sensor health.',
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final filter in _ZoneDetailFilter.values)
+                    ChoiceChip(
+                      label: TrText(switch (filter) {
+                        _ZoneDetailFilter.all => 'All',
+                        _ZoneDetailFilter.available => 'Available',
+                        _ZoneDetailFilter.occupied => 'Occupied',
+                        _ZoneDetailFilter.issues => 'Issues',
+                      }),
+                      selected: _filter == filter,
+                      onSelected: (_) => setState(() => _filter = filter),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (visible.isEmpty)
+                const Card(
+                  child: EmptyView(
+                    icon: Icons.search_off,
+                    title: 'No matching spots',
+                    message: 'Try another filter.',
+                  ),
+                )
+              else
+                SectionCard(
+                  children: [
+                    for (final spot in visible)
+                      InfoRow(
+                        title: '${spot.code} · ${spot.availability.label}',
+                        subtitle:
+                            '${spot.guestSessionId == null ? spot.reservation.label : 'Guest session'} · Sensor ${spot.sensorHealth.label.toLowerCase()}',
+                        trailingWidget: StatusBadge(
+                          label: spot.hasUnvalidatedOccupancy
+                              ? 'Issue'
+                              : spot.availability.label,
+                          tone: availabilityTone(spot),
+                        ),
+                        onTap: () => showSpotDetails(context, spot),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> showSpotDetails(
+  BuildContext context,
+  ParkingSpot initialSpot, {
+  EmployeeAssignment? scheduledAssignment,
+}) {
   final admin = AdminScope.of(context);
-  final ParkingZone? zone = admin.zoneById(spot.zoneId);
-  final session = spot.guestSessionId == null
-      ? null
-      : admin.sessionById(spot.guestSessionId!);
+  final detailsByReservation = <String, Future<Map<String, dynamic>>>{};
 
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    builder: (_) =>
-        _SpotDetailsSheet(spot: spot, zone: zone, guestPlate: session?.plate),
-  );
-}
-
-class _SpotDetailsSheet extends StatefulWidget {
-  const _SpotDetailsSheet({
-    required this.spot,
-    required this.zone,
-    required this.guestPlate,
-  });
-
-  final ParkingSpot spot;
-  final ParkingZone? zone;
-  final String? guestPlate;
-
-  @override
-  State<_SpotDetailsSheet> createState() => _SpotDetailsSheetState();
-}
-
-class _SpotDetailsSheetState extends State<_SpotDetailsSheet> {
-  MonitoringController? _monitoring;
-  Future<SpotObservation>? _observation;
-  bool _requested = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _monitoring = AppScope.of(context).monitoring;
-    if (_requested) return;
-    _requested = true;
-    _observation = _loadObservation();
-  }
-
-  Future<SpotObservation> _loadObservation() async {
-    final controller = _monitoring!;
-    if (controller.forbidden) {
-      throw const MonitoringException('Access denied.', status: 403);
-    }
-    if (!controller.loaded) await controller.load();
-    if (controller.forbidden) {
-      throw const MonitoringException('Access denied.', status: 403);
-    }
-    return controller.occupancyForSpot(widget.spot.id);
-  }
-
-  Future<void> _refreshObservation() async {
-    setState(() {
-      _observation = _monitoring!.occupancyForSpot(widget.spot.id);
-    });
-  }
-
-  Future<void> _registerSensor() async {
-    final now = DateTime.now();
-    try {
-      await _monitoring!.registerSensor(
-        spotId: widget.spot.id,
-        installedAt: now.subtract(const Duration(minutes: 1)),
-        firstOccupancy: widget.spot.occupancy == OccupancyStatus.occupied
-            ? OccupancyValue.occupied
-            : OccupancyValue.available,
-        occurredAt: now,
-        quality: 95,
-      );
-      await _refreshObservation();
-    } on MonitoringException catch (error) {
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(
-            error.status == 409
-                ? 'Sensor registration rejected (HTTP 409)'
-                : 'Could not register sensor',
-          ),
-          content: Text(error.message),
-          actions: [
-            if (error.status == 409)
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  pushAdminPage<void>(context, const PlansScreen());
-                },
-                child: const Text('View subscription'),
-              ),
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      );
-    }
-  }
-
-  Future<void> _deactivateSensor(MonitoringSensor sensor) async {
-    try {
-      await _monitoring!.deactivateSensor(sensor.sensorId);
-      await _refreshObservation();
-    } on MonitoringException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.message)));
-    }
-  }
-
-  Future<void> _showSensorHistory(MonitoringSensor sensor) async {
-    try {
-      final values = await Future.wait<Object>([
-        _monitoring!.readings(sensor.sensorId),
-        _monitoring!.healthEvents(sensor.sensorId),
-      ]);
-      if (!mounted) return;
-      final readings = values[0] as List<OccupancyReading>;
-      final health = values[1] as List<SensorHealthEvent>;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Sensor history'),
-          content: SizedBox(
-            width: 360,
-            child: ListView(
-              shrinkWrap: true,
+    builder: (sheetContext) => ListenableBuilder(
+      listenable: admin,
+      builder: (_, _) {
+        final spot = admin.spotById(initialSpot.id) ?? initialSpot;
+        final employees =
+            spot.employeeAssignments.isEmpty && scheduledAssignment != null
+            ? [scheduledAssignment]
+            : spot.employeeAssignments;
+        final zone = admin.zoneById(spot.zoneId);
+        final session = spot.guestSessionId == null
+            ? null
+            : admin.sessionById(spot.guestSessionId!);
+        final repository = admin.liveParking;
+        final problems = admin.pendingAlerts
+            .where((alert) => alert.spotId == spot.id)
+            .toList();
+        final maintenance = admin.pendingAlerts
+            .where(
+              (alert) =>
+                  alert.type == AlertType.spotMaintenance &&
+                  alert.spotId == spot.id,
+            )
+            .firstOrNull;
+        final reservationId = spot.reservationCode;
+        final reservation =
+            session != null || reservationId == null || repository == null
+            ? null
+            : detailsByReservation.putIfAbsent(
+                reservationId,
+                () => repository.reservationOperatorDetails(reservationId),
+              );
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final reading in readings)
-                  ListTile(
-                    title: Text(reading.occupancyStatus.name),
-                    subtitle: Text(
-                      '${reading.occurredAt?.toLocal() ?? 'Unknown time'} · quality ${reading.quality}',
+                Row(
+                  children: [
+                    Expanded(
+                      child: TrText(
+                        'Spot ${spot.code}',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
                     ),
+                    StatusBadge(
+                      label: spot.hasUnvalidatedOccupancy
+                          ? 'Unvalidated'
+                          : spot.availability.label,
+                      tone: availabilityTone(spot),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                TrText(
+                  zone?.name ?? 'Unassigned',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 16),
+                for (final employee in employees) ...[
+                  SectionCard(
+                    children: [
+                      InfoRow(
+                        title: 'Employee assignment',
+                        trailingWidget:
+                            spot.employeeAssignment?.id == employee.id
+                            ? const StatusBadge(
+                                label: 'Employee reserved',
+                                tone: BadgeTone.employee,
+                              )
+                            : null,
+                      ),
+                      InfoRow(title: 'Employee', subtitle: employee.employee),
+                      InfoRow(title: 'Days', subtitle: employee.dayLabel),
+                      InfoRow(
+                        title: 'Hours',
+                        subtitle: employeeAssignmentHours(context, employee),
+                      ),
+                    ],
                   ),
-                for (final event in health)
-                  ListTile(
-                    title: Text(event.health.name),
-                    subtitle: Text(event.reason),
+                  const SizedBox(height: 12),
+                ],
+                if (session != null)
+                  SectionCard(
+                    children: [
+                      const InfoRow(
+                        title: 'Guest session',
+                        trailingWidget: StatusBadge(
+                          label: 'Occupied',
+                          tone: BadgeTone.info,
+                        ),
+                      ),
+                      InfoRow(title: 'Plate', trailing: session.plate),
+                      InfoRow(
+                        title: 'Entry',
+                        trailing: Formatters.dayAndTime(
+                          session.entryAt,
+                          admin.now,
+                        ),
+                      ),
+                      InfoRow(
+                        title: 'Payment at exit',
+                        trailing: session.paymentMethod?.label,
+                      ),
+                    ],
+                  )
+                else if (reservationId != null)
+                  FutureBuilder(
+                    key: ValueKey(reservationId),
+                    future: reservation,
+                    builder: (context, snapshot) {
+                      final details = snapshot.data;
+                      final start =
+                          spot.reservationStartAt ??
+                          DateTime.tryParse('${details?['startAt']}');
+                      final end =
+                          spot.reservationEndAt ??
+                          DateTime.tryParse('${details?['endAt']}');
+                      final occupied =
+                          spot.availability == SpotAvailability.occupied;
+                      return SectionCard(
+                        children: [
+                          InfoRow(
+                            title: 'Reservation',
+                            trailingWidget: StatusBadge(
+                              label: occupied ? 'Occupied' : 'Reserved',
+                              tone: occupied
+                                  ? BadgeTone.info
+                                  : BadgeTone.warning,
+                            ),
+                          ),
+                          if (details != null) ...[
+                            InfoRow(
+                              title: 'Name',
+                              subtitle: details['driverName'] as String?,
+                            ),
+                            InfoRow(
+                              title: 'Plate',
+                              trailing: details['plate'] as String?,
+                            ),
+                          ] else if (snapshot.hasError)
+                            const InfoRow(
+                              title: 'Could not load driver details. Reopen to retry.',
+                            )
+                          else if (reservation != null)
+                            const InfoRow(title: 'Loading driver details…'),
+                          if (start != null)
+                            InfoRow(
+                              title: 'Start time',
+                              trailing: Formatters.dayAndTime(start, admin.now),
+                            ),
+                          if (end != null)
+                            InfoRow(
+                              title: 'End time',
+                              trailing: Formatters.dayAndTime(end, admin.now),
+                            ),
+                        ],
+                      );
+                    },
                   ),
-                if (readings.isEmpty && health.isEmpty)
-                  const ListTile(title: Text('No sensor history')),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final label in spot.labels)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceAlt,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          child: TrText(
+                            label == SpotType.ev
+                                ? 'Electric charging'
+                                : label.label,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SpotStateTable(spot: spot),
+                const SizedBox(height: 12),
+                if (problems.isNotEmpty) ...[
+                  _SpotProblemCarousel(
+                    reports: problems,
+                    onOpen: (alert) {
+                      Navigator.of(sheetContext).pop();
+                      pushAdminPage<void>(
+                        context,
+                        AlertDetailScreen(alertId: alert.id),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (spot.availability == SpotAvailability.inactive)
+                  const SpotNotice(
+                    'This spot is registered but has not been enabled for booking.',
+                  )
+                else if (spot.availability == SpotAvailability.maintenance) ...[
+                  if (maintenance?.assignedWorker case final worker?)
+                    InfoRow(title: 'Assigned worker', subtitle: worker),
+                  if (maintenance != null)
+                    OutlinedButton(
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        pushAdminPage<void>(
+                          context,
+                          AlertDetailScreen(alertId: maintenance.id),
+                        );
+                      },
+                      child: const TrText('Resolve maintenance'),
+                    ),
+                ] else if (spot.availability == SpotAvailability.unavailable &&
+                    spot.unavailableReason != 'OPEN_PROBLEM_REPORT')
+                  SpotNotice(switch (spot.unavailableReason) {
+                    'OUT_OF_SERVICE' =>
+                      'Out of service. Booking and guest entry are blocked.',
+                    'FACILITY_INACTIVE' => 'The parking facility is inactive.',
+                    'ZONE_INACTIVE' => 'The floor or zone is inactive.',
+                    'NO_ACTIVE_SENSOR' =>
+                      'No active sensor is assigned to this spot.',
+                    'TENANT_SUBSCRIPTION_NOT_ACTIVE' =>
+                      'The parking subscription is inactive.',
+                    'SENSOR_HEALTH' => 'The sensor has an unresolved health issue. Check sensor alerts.',
+                    'NO_READING' =>
+                      'The sensor has not sent its first reading.',
+                    'STALE_READING' =>
+                      'The last sensor reading is out of date.',
+                    'LOW_QUALITY' =>
+                      'The last sensor reading is below the required quality.',
+                    _ when !spot.hasSensor =>
+                      'No active sensor is assigned to this spot.',
+                    _ => 'There is no reliable sensor reading for this spot.',
+                  })
+                else if (spot.hasUnvalidatedOccupancy)
+                  const SpotNotice(
+                    'Occupied without a registered entry. Review the occupancy alert.',
+                  ),
+                if (spot.canStartGuestSession && (zone?.isActive ?? false)) ...[
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    key: const Key('spot-start-guest'),
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      pushAdminPage<void>(
+                        context,
+                        NewGuestSessionScreen(initialSpotId: spot.id),
+                      );
+                    },
+                    child: const TrText('Start guest session here'),
+                  ),
+                ],
+                if (repository != null &&
+                    spot.availability != SpotAvailability.maintenance) ...[
+                  const SizedBox(height: 16),
+                  if (spot.operationalStatus == SpotOperationalStatus.active &&
+                      spot.unavailableReason != 'OPEN_PROBLEM_REPORT') ...[
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.badge_outlined),
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        pushAdminPage<void>(
+                          context,
+                          AssignEmployeeSpotScreen(spot: spot),
+                        );
+                      },
+                      label: const TrText('Assign spot to employee'),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.report_problem_outlined),
+                    onPressed: () {
+                      Navigator.of(sheetContext).pop();
+                      pushAdminPage<void>(
+                        context,
+                        SpotReportScreen(spot: spot),
+                      );
+                    },
+                    label: const TrText('Report problem'),
+                  ),
+                ],
               ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      );
-    } on MonitoringException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(error.message)));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: _monitoring!,
-    builder: (context, _) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Spot ${widget.spot.code}',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            Text(
-              '${widget.zone?.name ?? 'Unassigned'} · ${widget.spot.type.label} spot',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 16),
-            FutureBuilder<SpotObservation>(
-              future: _observation,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Card(
-                    child: ListTile(
-                      leading: CircularProgressIndicator(),
-                      title: Text('Loading sensor occupancy...'),
-                    ),
-                  );
-                }
-                if (snapshot.hasError) {
-                  final error = snapshot.error;
-                  return Card(
-                    child: ListTile(
-                      title: Text(
-                        error is MonitoringException
-                            ? error.message
-                            : 'Could not load this spot occupancy.',
-                      ),
-                      trailing: IconButton(
-                        onPressed: _monitoring!.forbidden
-                            ? null
-                            : _refreshObservation,
-                        icon: const Icon(Icons.refresh),
-                      ),
-                    ),
-                  );
-                }
-                final observation = snapshot.data!;
-                final sensor = _monitoring!.sensorForSpot(widget.spot.id);
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Card(
-                      child: ListTile(
-                        title: Text('Occupancy: ${observation.occupancy.name}'),
-                        subtitle: Text(
-                          observation.reason.isEmpty
-                              ? observation.occurredAt?.toLocal().toString() ??
-                                    'No recent reading'
-                              : observation.reason,
-                        ),
-                        trailing: sensor == null
-                            ? null
-                            : Text(sensor.status.name),
-                      ),
-                    ),
-                    if (sensor == null)
-                      FilledButton.icon(
-                        onPressed: _monitoring!.forbidden
-                            ? null
-                            : _registerSensor,
-                        icon: const Icon(Icons.sensors),
-                        label: const Text('Register HTTP sensor'),
-                      )
-                    else ...[
-                      Card(
-                        child: Column(
-                          children: [
-                            ListTile(
-                              title: Text('Sensor ${sensor.sensorId}'),
-                              subtitle: Text(
-                                '${sensor.protocol.name} · ${sensor.status.name}',
-                              ),
-                              trailing: IconButton(
-                                tooltip: 'Deactivate sensor',
-                                onPressed: sensor.status == SensorStatus.active
-                                    ? () => _deactivateSensor(sensor)
-                                    : null,
-                                icon: const Icon(Icons.power_settings_new),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () => _showSensorHistory(sensor),
-                              child: const Text('Readings and health history'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 12),
-                    SpotStateTable(
-                      spot: widget.spot,
-                      guestPlate: widget.guestPlate,
-                    ),
-                    if (!widget.spot.canStartGuestSession ||
-                        !(widget.zone?.isActive ?? false))
-                      SpotNotice(
-                        !widget.spot.bookable
-                            ? widget.spot.availabilityReasonLabel
-                            : observation.reason.isNotEmpty
-                            ? observation.reason
-                            : 'A sensor reading is required before this spot can be used.',
-                      ),
-                    if (widget.spot.canStartGuestSession &&
-                        (widget.zone?.isActive ?? false)) ...[
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        key: const Key('spot-start-guest'),
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          pushAdminPage<void>(
-                            context,
-                            NewGuestSessionScreen(
-                              initialSpotId: widget.spot.id,
-                            ),
-                          );
-                        },
-                        child: const Text('Start guest session here'),
-                      ),
-                    ],
-                  ],
-                );
-              },
-            ),
-          ],
-        ),
-      ),
+        );
+      },
     ),
   );
 }

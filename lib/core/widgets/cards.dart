@@ -1,3 +1,4 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
@@ -32,7 +33,7 @@ class MetricCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
+              TrText(
                 value,
                 style: TextStyle(
                   color: valueColor,
@@ -41,7 +42,7 @@ class MetricCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(
+              TrText(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -118,7 +119,7 @@ class InfoRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  TrText(
                     title,
                     style: const TextStyle(
                       color: AppColors.textPrimary,
@@ -128,7 +129,7 @@ class InfoRow extends StatelessWidget {
                   ),
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
-                    Text(
+                    TrText(
                       subtitle!,
                       style: const TextStyle(
                         color: AppColors.textSecondary,
@@ -143,7 +144,7 @@ class InfoRow extends StatelessWidget {
             if (trailingWidget != null)
               trailingWidget!
             else if (trailing != null)
-              Text(
+              TrText(
                 trailing!,
                 style: const TextStyle(
                   color: AppColors.textSecondary,
@@ -186,7 +187,7 @@ class NoticeCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (title != null) ...[
-                  Text(
+                  TrText(
                     title!,
                     style: const TextStyle(
                       color: AppColors.primary,
@@ -196,7 +197,7 @@ class NoticeCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                 ],
-                Text(
+                TrText(
                   message,
                   style: const TextStyle(
                     color: AppColors.textSecondary,

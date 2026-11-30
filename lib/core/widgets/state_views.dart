@@ -1,3 +1,4 @@
+import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_colors.dart';
@@ -17,7 +18,7 @@ class LoadingView extends StatelessWidget {
           children: [
             const CircularProgressIndicator(),
             const SizedBox(height: 16),
-            Text(message, style: Theme.of(context).textTheme.bodyMedium),
+            TrText(message, style: Theme.of(context).textTheme.bodyMedium),
           ],
         ),
       ),
@@ -41,7 +42,7 @@ class ErrorView extends StatelessWidget {
           children: [
             const Icon(Icons.cloud_off, size: 40, color: AppColors.danger),
             const SizedBox(height: 12),
-            Text(
+            TrText(
               message,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium,
@@ -53,7 +54,7 @@ class ErrorView extends StatelessWidget {
                   minimumSize: const Size(140, 44),
                 ),
                 onPressed: onRetry,
-                child: const Text('Retry'),
+                child: const TrText('Retry'),
               ),
             ],
           ],
@@ -84,14 +85,14 @@ class EmptyView extends StatelessWidget {
         children: [
           Icon(icon, size: 36, color: AppColors.textMuted),
           const SizedBox(height: 10),
-          Text(
+          TrText(
             title,
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.titleMedium,
           ),
           if (message != null) ...[
             const SizedBox(height: 6),
-            Text(
+            TrText(
               message!,
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodySmall,
