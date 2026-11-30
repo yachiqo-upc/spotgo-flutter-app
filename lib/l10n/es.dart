@@ -474,4 +474,38 @@ const spanishMessages = <String, String>{
       "La contraseña debe contener al menos un número",
   "Password must contain at least one symbol":
       "La contraseña debe contener al menos un símbolo",
+  "Occupancy reports": "Reportes de ocupación",
+  "Operational trends for today": "Tendencias operativas de hoy",
+  "Operational trends for the last 7 days":
+      "Tendencias operativas de los últimos 7 días",
+  "Operational trends for the last 30 days":
+      "Tendencias operativas de los últimos 30 días",
+  "Today": "Hoy",
+  "7 days": "7 días",
+  "30 days": "30 días",
+  "Avg occupancy": "Ocupación media",
+  "Peak occupancy": "Ocupación pico",
+  "Overstays": "Tiempos excedidos",
+  "Completed guest sessions": "Sesiones de invitados completadas",
+  "No-shows": "Sin asistencia",
+  "Incidents": "Incidencias",
+  "Occupancy by hour": "Ocupación por hora",
+  "Zone performance": "Desempeño por zona",
+  "No data for this period": "Sin datos en este periodo",
+  "No occupancy samples in this period.":
+      "No hay muestras de ocupación en este periodo.",
+  "No zone samples in this period.":
+      "No hay muestras por zona en este periodo.",
+  "Could not load the occupancy report.":
+      "No se pudo cargar el reporte de ocupación.",
+  "Export PDF": "Exportar PDF",
+  "The PDF could not be created.": "No se pudo crear el PDF.",
+  "Facility": "Estacionamiento",
+  "Period": "Periodo",
+  "Generated at": "Generado el",
+  "Hour": "Hora",
+  "Average": "Promedio",
+  "Peak": "Pico",
+  "Zone": "Zona",
+  "Sensors": "Sensores",
 };

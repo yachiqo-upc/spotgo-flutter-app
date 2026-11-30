@@ -41,6 +41,11 @@ dependencies:
   # time with --dart-define=GOOGLE_CLIENT_ID=..., never hardcoded here.
   google_sign_in: ^6.3.0
 
+  # Occupancy report export to PDF (US08): document generation plus the
+  # platform share sheet used to save or send the file.
+  pdf: ^3.13.1
+  printing: ^5.15.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
