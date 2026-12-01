@@ -11,6 +11,9 @@ class AdminAccount {
     required this.enabled,
     required this.facilityName,
     required this.district,
+    this.facilityEmail,
+    this.facilityPhone,
+    this.facilityWebsite,
   });
 
   final String id;
@@ -20,6 +23,9 @@ class AdminAccount {
   final bool enabled;
   final String facilityName;
   final String district;
+  final String? facilityEmail;
+  final String? facilityPhone;
+  final String? facilityWebsite;
 
   bool get canUseAdminApp => enabled && role == UserRole.parkingAdmin;
 }

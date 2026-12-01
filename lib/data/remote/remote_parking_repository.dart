@@ -488,8 +488,7 @@ class RemoteParkingRepository implements ParkingRepository {
     var completed = 0;
     for (final row in groups[1]) {
       if (row['status'] != 'CLOSED') continue;
-      final closedAt =
-          localDate(row['exitAt']) ?? localDate(row['entryAt']);
+      final closedAt = localDate(row['exitAt']) ?? localDate(row['entryAt']);
       if (inRange(closedAt)) completed++;
     }
 
@@ -549,6 +548,10 @@ class RemoteParkingRepository implements ParkingRepository {
 
   Future<Json> reservationOperatorDetails(String reservationId) =>
       api.object('/reservations/$reservationId/operator-details');
+
+  Future<void> deleteZone(String zoneId) async {
+    await api.request('/parking-zones/$zoneId', method: 'DELETE');
+  }
 
   Future<List<Json>> spotWorkers() => api.list('/spot-operations/staff');
 
@@ -631,10 +634,10 @@ class RemoteParkingRepository implements ParkingRepository {
           .map(_employeeAssignment)
           .toList();
 
-  Future<void> assignStaffSpot(Json body) async {
+  Future<void> assignStaffSpot(Json body, {String? assignmentId}) async {
     await api.object(
-      '/spot-operations/staff-assignments',
-      method: 'POST',
+      '/spot-operations/staff-assignments${assignmentId == null ? '' : '/$assignmentId'}',
+      method: assignmentId == null ? 'POST' : 'PUT',
       body: body,
     );
   }
@@ -652,6 +655,7 @@ class RemoteParkingRepository implements ParkingRepository {
     spotCode: row['spotCode'] as String,
     zoneId: row['zoneId'] as String,
     employee: _json(row['worker'])['name'] as String,
+    workerId: _json(row['worker'])['id'] as String,
     days: (row['days'] as List).cast<int>(),
     startMinute: row['startMinute'] as int,
     endMinute: row['endMinute'] as int,

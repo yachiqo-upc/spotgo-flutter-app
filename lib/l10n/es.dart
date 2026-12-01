@@ -1,4 +1,70 @@
 const spanishMessages = <String, String>{
+  "Create zone": "Crear zona",
+  "New parking zone": "Nueva zona de estacionamiento",
+  "Use this floor plan": "Usar este croquis",
+  "Floor plan ready. Select Create zone to save it.":
+      "Croquis listo. Pulsa Crear zona para guardarlo.",
+  "Delete parking zone?": "¿Eliminar la zona de estacionamiento?",
+  "Delete zone": "Eliminar zona",
+  "Parking zone deleted": "Zona de estacionamiento eliminada",
+  "Could not delete parking zone": "No se pudo eliminar la zona",
+  "Zone deleted": "Zona eliminada",
+  "The zone will be removed from the list. All spots must be available and any active bookings, assignments or issues must be cleared first.": "La zona se quitará de la lista. Todas las plazas deben estar disponibles y debes resolver las reservas, asignaciones e incidencias activas.",
+  "Upload a floor plan with detected spots in Parking infrastructure to create this zone.": "Sube un croquis con plazas detectadas en Infraestructura del estacionamiento para crear esta zona.",
+  "Publish a floor plan with detected spots to create a zone.":
+      "Publica un croquis con plazas detectadas para crear la zona.",
+  "Resolve the zone's open reports and alerts before deleting it.": "Resuelve los reportes y las alertas abiertas de la zona antes de eliminarla.",
+  "Remove employee assignments before deleting the zone.":
+      "Quita las asignaciones de empleados antes de eliminar la zona.",
+  "Close parking sessions and clear current or future reservations before deleting the zone.": "Cierra las sesiones y libera las reservas vigentes o futuras antes de eliminar la zona.",
+  "All spots must be available before deleting the zone.":
+      "Todas las plazas deben estar disponibles antes de eliminar la zona.",
+  "Parking contact details": "Datos de contacto del estacionamiento",
+  "Contact phone": "Teléfono de contacto",
+  "Parking website": "Sitio web",
+  "No parking contact details yet": "Aún no hay datos de contacto",
+  "Issues": "Incidencias",
+  "Labels are added to each selected spot. Choose Standard to clear them all.": "Las etiquetas se añaden a cada plaza seleccionada. Elige Estándar para quitar todas sus etiquetas.",
+  "Only Available spots can start a session.":
+      "Solo se puede iniciar una sesión en una plaza disponible.",
+  "Reserved, Occupied and Unavailable spots are blocked. No Driver account, reservation or digital payment is created; payment is collected at the exit.": "Las plazas reservadas, ocupadas y no disponibles están bloqueadas. El pago se cobra a la salida y se registra como una sesión de invitado.",
+  "Parking admin": "Administrador",
+  "English": "Inglés",
+  "Spanish": "Español",
+  "Edit employee assignment": "Editar asignación",
+  "Employee assignment updated": "Asignación de empleado actualizada",
+  "Remove this employee schedule from the spot?":
+      "¿Quieres quitar este horario de empleado de la plaza?",
+  "Release spot": "Liberar plaza",
+  "Could not remove the assignment.": "No se pudo quitar la asignación.",
+  "Select one or more spots to edit their labels.":
+      "Selecciona una o varias plazas para editar sus etiquetas.",
+  "Select Standard to clear the other labels.":
+      "Selecciona Estándar para quitar las demás etiquetas.",
+  "Assignment not found.": "No se encontró la asignación.",
+  "The spot or employee already has an overlapping assignment.": "La plaza o el empleado ya tiene una asignación que coincide con ese horario.",
+  "The schedule overlaps an existing reservation or parking session.":
+      "El horario coincide con una reserva o una sesión de estacionamiento.",
+  "spot id": "ID de la plaza",
+  "spot code": "Código de plaza",
+  "zone id": "ID de la zona",
+  "worker id": "ID del empleado",
+  "employee name": "Nombre del empleado",
+  "start minute": "Hora de inicio",
+  "end minute": "Hora de fin",
+  "days": "Días",
+  "SUCCESS": "Correcto",
+  "FAILURE": "Fallido",
+  "Create a zone and assign its parking spots.":
+      "Crea una zona y asigna sus plazas.",
+  "No Driver account · no reservation": "Sin cuenta de conductor · Sin reserva",
+  "Started": "Iniciado",
+  "Administrator accounts are enabled by SpotGo SuperAdmin. Public registration is not available in this app.": "El superadministrador de SpotGo habilita las cuentas. Esta app no admite el registro público.",
+  "External vehicles · No Driver account, reservation or digital payment. Managed by an Administrator.": "Vehículos externos · Sin cuenta de conductor, reserva ni pago digital. Gestionados por un administrador.",
+  "Marking this alert as reviewed records that you saw it. It stays open until the issue is resolved.": "Al marcar la alerta como revisada, se registra que la viste. Quedará abierta hasta que resuelvas la incidencia.",
+  "Sensor data for this spot is not reliable. No automatic charges are applied; confirm the exit and payment manually.": "La lectura del sensor de esta plaza no es confiable. Confirma la salida y el pago manualmente.",
+  "The expected checkout plus the 5-minute tolerance has passed. The amount includes the additional time.": "Ya pasó la hora prevista de salida y los 5 minutos de tolerancia. El importe incluye el tiempo adicional.",
+  "This Administrator manages the assigned facility only. A spot can belong to one zone at a time. Reservations follow operating hours and billing rules; changes are recorded in audit history.": "El administrador gestiona el estacionamiento asignado. Cada plaza pertenece a una sola zona. Las reservas siguen los horarios y las reglas de cobro. Los cambios quedan en el historial de auditoría.",
   "Account": "Cuenta",
   "Language": "Idioma",
   "Role": "Rol",
@@ -426,27 +492,29 @@ const spanishMessages = <String, String>{
   "Parking Admin accounts are provisioned by SuperAdmin. Ask your SuperAdmin to reset your access.": "SuperAdmin habilita las cuentas de administradores. Solicítale que restablezca tu acceso.",
   "Continue with Google": "Continuar con Google",
   "Google sign-in was cancelled.": "Se canceló el inicio de sesión con Google.",
-  "Google sign-in is not configured for this build.": "El inicio de sesión con Google no está configurado en esta versión.",
-  "Google did not return an ID token.": "Google no devolvió un token de identificación.",
-  "Google sign-in failed. Try again.": "No se pudo iniciar sesión con Google. Inténtalo de nuevo.",
-  "Google sign-in was rejected. Use your password instead.": "Google rechazó el inicio de sesión. Utiliza tu contraseña.",
+  "Google sign-in is not configured for this build.":
+      "El inicio de sesión con Google no está configurado en esta versión.",
+  "Google did not return an ID token.":
+      "Google no devolvió un token de identificación.",
+  "Google sign-in failed. Try again.":
+      "No se pudo iniciar sesión con Google. Inténtalo de nuevo.",
+  "Google sign-in was rejected. Use your password instead.":
+      "Google rechazó el inicio de sesión. Utiliza tu contraseña.",
   "An account already uses this email. Sign in to that account and link Google from its authenticated session.": "Esta cuenta ya utiliza ese correo. Inicia sesión con tu contraseña y vincula Google desde tu sesión activa.",
-  "Account not authorized for Parking Admin.": "La cuenta no está habilitada para el Administrador de Estacionamiento.",
+  "Account not authorized for Parking Admin.":
+      "La cuenta no está habilitada para el Administrador de Estacionamiento.",
   "Invalid email or password.": "Correo electrónico o contraseña incorrectos.",
   "Reset your password": "Restablece tu contraseña",
-  "Enter the email of your Parking Admin account. SpotGo sends a one-time code that expires in 15 minutes.":
-      "Ingresa el correo de tu cuenta de administrador. SpotGo envía un código único que caduca en 15 minutos.",
+  "Enter the email of your Parking Admin account. SpotGo sends a one-time code that expires in 15 minutes.": "Ingresa el correo de tu cuenta de administrador. SpotGo envía un código único que caduca en 15 minutos.",
   "Send code": "Enviar código",
-  "If the email belongs to a Parking Admin account, a one-time code is on its way.":
-      "Si el correo pertenece a una cuenta de administrador, un código único está en camino.",
+  "If the email belongs to a Parking Admin account, a one-time code is on its way.": "Si el correo pertenece a una cuenta de administrador, un código único está en camino.",
   "One-time code": "Código único",
   "New password": "Nueva contraseña",
   "Confirm new password": "Confirma la nueva contraseña",
   "Update password": "Actualizar contraseña",
   "Send a new code": "Enviar un nuevo código",
   "A new code was sent.": "Se envió un nuevo código.",
-  "Unable to reach the recovery service. Try again.":
-      "No se pudo contactar con el servicio de recuperación. Inténtalo de nuevo.",
+  "Unable to reach the recovery service. Try again.": "No se pudo contactar con el servicio de recuperación. Inténtalo de nuevo.",
   "Password updated. Sign in with your new password.":
       "Contraseña actualizada. Inicia sesión con tu nueva contraseña.",
   "Enter your email": "Ingresa tu correo electrónico",
@@ -457,11 +525,10 @@ const spanishMessages = <String, String>{
   "The passwords do not match.": "Las contraseñas no coinciden.",
   "Show password": "Mostrar contraseña",
   "Hide password": "Ocultar contraseña",
-  "Email service is unavailable. Check the Resend configuration.":
-      "El servicio de correo no está disponible. Revisa la configuración de Resend.",
-  "Password recovery code is invalid, already used, expired, or locked.":
-      "El código de recuperación no es válido, ya se usó, caducó o está bloqueado.",
-  "The new password must be different.": "La nueva contraseña debe ser diferente.",
+  "Email service is unavailable. Check the Resend configuration.": "El servicio de correo no está disponible. Revisa la configuración de Resend.",
+  "Password recovery code is invalid, already used, expired, or locked.": "El código de recuperación no es válido, ya se usó, caducó o está bloqueado.",
+  "The new password must be different.":
+      "La nueva contraseña debe ser diferente.",
   "The account does not have a local password.":
       "La cuenta no tiene una contraseña local.",
   "Password must contain at least 8 characters":
@@ -474,7 +541,7 @@ const spanishMessages = <String, String>{
       "La contraseña debe contener al menos un número",
   "Password must contain at least one symbol":
       "La contraseña debe contener al menos un símbolo",
-  "Occupancy reports": "Reportes de ocupación",
+  "Occupancy metrics": "Métricas de ocupación",
   "Operational trends for today": "Tendencias operativas de hoy",
   "Operational trends for the last 7 days":
       "Tendencias operativas de los últimos 7 días",

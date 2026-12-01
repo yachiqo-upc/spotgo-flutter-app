@@ -138,8 +138,9 @@ class DashboardScreen extends StatelessWidget {
                         return InfoRow(
                           title: zone.name,
                           subtitle:
-                              '$busy occupied · ${zoneSpots.length} spots · '
-                              '${zone.status.label}',
+                              '${context.tr('$busy occupied')} · '
+                              '${context.tr('${zoneSpots.length} spots')} · '
+                              '${context.tr(zone.status.label)}',
                           trailing: '$free free',
                           onTap: () => shell?.selectTab(AdminTab.occupancy),
                         );

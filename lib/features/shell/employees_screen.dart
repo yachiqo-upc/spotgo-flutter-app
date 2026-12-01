@@ -249,21 +249,27 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
                       for (final item in assignments)
                         Card(
                           child: ListTile(
-                            onTap: () {
+                            onTap: () async {
                               final spot = admin.spotById(item.spotId);
                               if (spot != null) {
-                                showSpotDetails(
+                                await showSpotDetails(
                                   context,
                                   spot,
                                   scheduledAssignment: item,
                                 );
+                                if (mounted) {
+                                  setState(
+                                    () => _assignments = admin.liveParking!
+                                        .staffAssignments(),
+                                  );
+                                }
                               }
                             },
                             title: TrText(
                               'Spot ${item.spotCode} · ${item.employee}',
                             ),
                             subtitle: TrText(
-                              '${admin.zoneById(item.zoneId)?.name ?? ''} · ${item.dayLabel}\n'
+                              '${admin.zoneById(item.zoneId)?.name ?? ''} · ${item.days.map((day) => context.tr(EmployeeAssignment.dayNames[day - 1])).join(', ')}\n'
                               '${employeeAssignmentHours(context, item)}',
                             ),
                             leading: Icon(
@@ -435,8 +441,13 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
 }
 
 class AssignEmployeeSpotScreen extends StatefulWidget {
-  const AssignEmployeeSpotScreen({super.key, required this.spot});
+  const AssignEmployeeSpotScreen({
+    super.key,
+    required this.spot,
+    this.assignment,
+  });
   final ParkingSpot spot;
+  final EmployeeAssignment? assignment;
 
   @override
   State<AssignEmployeeSpotScreen> createState() =>
@@ -451,6 +462,17 @@ class _AssignEmployeeSpotScreenState extends State<AssignEmployeeSpotScreen> {
   int _end = 1080;
   bool _saving = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.assignment case final assignment?) {
+      _employeeId = assignment.workerId;
+      _days.addAll(assignment.days);
+      _start = assignment.startMinute;
+      _end = assignment.endMinute;
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -493,7 +515,7 @@ class _AssignEmployeeSpotScreenState extends State<AssignEmployeeSpotScreen> {
         'days': _days.toList()..sort(),
         'startMinute': _start,
         'endMinute': _end,
-      });
+      }, assignmentId: widget.assignment?.id);
       await admin.refreshAfterChange();
       if (mounted) Navigator.of(context).pop();
     } on ParkingRuleException catch (error) {
@@ -507,7 +529,13 @@ class _AssignEmployeeSpotScreenState extends State<AssignEmployeeSpotScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const TrText('Assign spot to employee')),
+    appBar: AppBar(
+      title: TrText(
+        widget.assignment == null
+            ? 'Assign spot to employee'
+            : 'Edit employee assignment',
+      ),
+    ),
     body: SafeArea(
       child: FutureBuilder(
         future: _employees,
@@ -616,7 +644,13 @@ class _AssignEmployeeSpotScreenState extends State<AssignEmployeeSpotScreen> {
                   onPressed: _saving || _employeeId == null || _days.isEmpty
                       ? null
                       : _save,
-                  child: TrText(_saving ? 'Saving…' : 'Assign spot'),
+                  child: TrText(
+                    _saving
+                        ? 'Saving…'
+                        : widget.assignment == null
+                        ? 'Assign spot'
+                        : 'Save changes',
+                  ),
                 ),
               ],
             ],

@@ -33,7 +33,25 @@ class AppLocalizations {
     (RegExp(r'^Floor (\d+) of (\d+)$'), 'Piso {1} de {2}'),
     (RegExp(r'^Problem (\d+) of (\d+)$'), 'Incidencia {1} de {2}'),
     (RegExp(r'^(\d+) spots$'), '{1} plazas'),
+    (RegExp(r'^1 spots selected$'), '1 plaza seleccionada'),
+    (RegExp(r'^(\d+) spots selected$'), '{1} plazas seleccionadas'),
+    (
+      RegExp(
+        r"^Your Administrator account is assigned to (.+)\. Reservations follow each zone's operating hours and changes are recorded in audit history\.$",
+      ),
+      'Tu cuenta de administrador está asignada a {1}. Las reservas siguen el horario de cada zona y los cambios quedan en el historial de auditoría.',
+    ),
     (RegExp(r'^(\d+) available spots$'), '{1} plazas disponibles'),
+    (RegExp(r'^(\d+) occupied$'), '{1} ocupadas'),
+    (
+      RegExp(r'^(\d+) available on this floor\.$'),
+      '{1} disponibles en este piso.',
+    ),
+    (RegExp(r'^Spot (\S+) · (.+)$'), 'Plaza {1} · {2}'),
+    (
+      RegExp(r'^Release spot (\S+) from the schedule for (.+)\.$'),
+      '¿Quitar la plaza {1} del horario de {2}?',
+    ),
     (RegExp(r'^From (.+)$'), 'Desde {1}'),
     (RegExp(r'^Until (.+)$'), 'Hasta {1}'),
     (RegExp(r'^Now · (.+)$'), 'Ahora · {1}'),
@@ -49,8 +67,8 @@ class AppLocalizations {
       '{1} · {2} plazas · {3} libres',
     ),
     (
-      RegExp(r'^(.+) · (\d+) spots · (\d+) active zones$'),
-      '{1} · {2} plazas · {3} zonas activas',
+      RegExp(r'^(.+) · (\d+) spots · (\d+) available zones$'),
+      '{1} · {2} plazas · {3} zonas disponibles',
     ),
     (
       RegExp(r'^(.+) · (.+) · Live status$'),

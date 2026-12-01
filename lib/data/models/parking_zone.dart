@@ -1,7 +1,7 @@
 import 'parking_spot.dart';
 
 enum ZoneStatus {
-  active('Active'),
+  active('Available'),
   unavailable('Unavailable');
 
   const ZoneStatus(this.label);

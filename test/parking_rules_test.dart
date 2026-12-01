@@ -45,6 +45,7 @@ ParkingZone _zone(String id, List<String> spotIds) => ParkingZone(
 void main() {
   test('Employee schedules remain visible outside their reserved hours', () {
     EmployeeAssignment assignment(bool active) => EmployeeAssignment(
+      workerId: 'employee',
       id: 'assignment',
       spotId: 'A-03',
       spotCode: 'A-03',

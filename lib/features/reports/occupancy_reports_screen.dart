@@ -28,8 +28,7 @@ class OccupancyReportsScreen extends StatefulWidget {
   const OccupancyReportsScreen({super.key});
 
   @override
-  State<OccupancyReportsScreen> createState() =>
-      _OccupancyReportsScreenState();
+  State<OccupancyReportsScreen> createState() => _OccupancyReportsScreenState();
 }
 
 class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
@@ -100,7 +99,7 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
   Future<void> _exportPdf() async {
     final report = _report;
     if (report == null || !report.hasData || _exporting) return;
-    final subject = context.tr('Occupancy reports');
+    final subject = context.tr('Occupancy metrics');
     setState(() => _exporting = true);
     try {
       final bytes = await _createPdf(report);
@@ -138,9 +137,7 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
   /// Exported sections of the report as plain PDF widgets.
   List<pw.Widget> _pdfContent(OccupancyReport report, AdminController admin) {
     final window = '${_stamp(report.start)} – ${_stamp(report.end)}';
-    final zoneNames = {
-      for (final zone in admin.zones) zone.id: zone.name,
-    };
+    final zoneNames = {for (final zone in admin.zones) zone.id: zone.name};
     final spotsByZone = <String, List<ParkingSpot>>{};
     for (final spot in admin.spots) {
       (spotsByZone[spot.zoneId] ??= []).add(spot);
@@ -160,11 +157,8 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
 
     return [
       pw.Text(
-        context.tr('Occupancy reports'),
-        style: const pw.TextStyle(
-          fontSize: 18,
-          fontWeight: pw.FontWeight.bold,
-        ),
+        context.tr('Occupancy metrics'),
+        style: const pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
       ),
       pw.SizedBox(height: 6),
       pw.Text(
@@ -188,9 +182,7 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
         data: [
           [
             context.tr('Avg occupancy'),
-            report.average == null
-                ? '—'
-                : Formatters.percent(report.average!),
+            report.average == null ? '—' : Formatters.percent(report.average!),
           ],
           [
             context.tr('Peak occupancy'),
@@ -211,10 +203,7 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
       pw.SizedBox(height: 16),
       pw.Text(
         context.tr('Occupancy by hour'),
-        style: const pw.TextStyle(
-          fontSize: 13,
-          fontWeight: pw.FontWeight.bold,
-        ),
+        style: const pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
       ),
       pw.SizedBox(height: 6),
       if (report.byHour.isEmpty)
@@ -245,10 +234,7 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
       pw.SizedBox(height: 16),
       pw.Text(
         context.tr('Zone performance'),
-        style: const pw.TextStyle(
-          fontSize: 13,
-          fontWeight: pw.FontWeight.bold,
-        ),
+        style: const pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
       ),
       pw.SizedBox(height: 6),
       if (zoneRows.isEmpty)
@@ -296,7 +282,7 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
     final report = _report;
     return Scaffold(
       appBar: AppBar(
-        title: const TrText('Occupancy reports'),
+        title: const TrText('Occupancy metrics'),
         actions: [
           IconButton(
             key: const Key('report-export-pdf'),
@@ -332,9 +318,7 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
   }
 
   List<Widget> _reportView(OccupancyReport report, AdminController admin) {
-    final zoneNames = {
-      for (final zone in admin.zones) zone.id: zone.name,
-    };
+    final zoneNames = {for (final zone in admin.zones) zone.id: zone.name};
     final spotsByZone = <String, List<ParkingSpot>>{};
     for (final spot in admin.spots) {
       (spotsByZone[spot.zoneId] ??= []).add(spot);
@@ -408,8 +392,7 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
               for (final (name, zone) in zoneRows)
                 InfoRow(
                   title: name,
-                  subtitle:
-                      '${Formatters.percent(zone.average)} avg occupancy',
+                  subtitle: '${Formatters.percent(zone.average)} avg occupancy',
                   trailing: _sensorLine(zone.zoneId, spotsByZone) ?? '—',
                 ),
             ],

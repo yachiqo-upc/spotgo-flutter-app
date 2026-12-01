@@ -23,7 +23,7 @@ import '../shell/employees_screen.dart';
 import 'spot_widgets.dart';
 import 'spot_report_screen.dart';
 
-enum SpotFilter { available, issues, ev, covered }
+enum SpotFilter { available, issues, standard, ev, covered, accessible }
 
 /// Live occupancy map grouped by zone (mockup 16, US05 and US07 scenario 2).
 class OccupancyScreen extends StatefulWidget {
@@ -214,8 +214,10 @@ class _OccupancyScreenState extends State<OccupancyScreen> {
           spot.hasIssue ||
               spot.availability == SpotAvailability.unavailable ||
               spot.availability == SpotAvailability.maintenance,
-        SpotFilter.ev => spot.type == SpotType.ev || spot.hasEvCharger,
-        SpotFilter.covered => spot.type == SpotType.covered || spot.hasCover,
+        SpotFilter.standard => spot.labels.contains(SpotType.standard),
+        SpotFilter.ev => spot.labels.contains(SpotType.ev),
+        SpotFilter.covered => spot.labels.contains(SpotType.covered),
+        SpotFilter.accessible => spot.labels.contains(SpotType.accessible),
       },
     );
   }
@@ -328,14 +330,27 @@ class _OccupancyScreenState extends State<OccupancyScreen> {
                     for (final (filter, label) in const [
                       (SpotFilter.available, 'Available'),
                       (SpotFilter.issues, 'Issues'),
+                      (SpotFilter.standard, 'STD'),
                       (SpotFilter.ev, 'EV'),
                       (SpotFilter.covered, 'Covered'),
+                      (SpotFilter.accessible, 'ACC'),
                     ])
                       SelectableChip(
                         label: label,
                         selected: _filters.contains(filter),
                         onTap: () => setState(() {
                           if (!_filters.remove(filter)) {
+                            if (filter == SpotFilter.standard) {
+                              _filters.removeAll({
+                                SpotFilter.ev,
+                                SpotFilter.covered,
+                                SpotFilter.accessible,
+                              });
+                            } else if (filter == SpotFilter.ev ||
+                                filter == SpotFilter.covered ||
+                                filter == SpotFilter.accessible) {
+                              _filters.remove(SpotFilter.standard);
+                            }
                             _filters.add(filter);
                           }
                         }),
@@ -714,7 +729,8 @@ Future<void> showSpotDetails(
       builder: (_, _) {
         final spot = admin.spotById(initialSpot.id) ?? initialSpot;
         final employees =
-            spot.employeeAssignments.isEmpty && scheduledAssignment != null
+            admin.spotById(initialSpot.id) == null &&
+                scheduledAssignment != null
             ? [scheduledAssignment]
             : spot.employeeAssignments;
         final zone = admin.zoneById(spot.zoneId);
@@ -782,11 +798,96 @@ Future<void> showSpotDetails(
                             : null,
                       ),
                       InfoRow(title: 'Employee', subtitle: employee.employee),
-                      InfoRow(title: 'Days', subtitle: employee.dayLabel),
+                      InfoRow(
+                        title: 'Days',
+                        subtitle: employee.days
+                            .map(
+                              (day) => context.tr(
+                                EmployeeAssignment.dayNames[day - 1],
+                              ),
+                            )
+                            .join(', '),
+                      ),
                       InfoRow(
                         title: 'Hours',
                         subtitle: employeeAssignmentHours(context, employee),
                       ),
+                      if (repository != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor:
+                                      BadgeTone.employee.foreground,
+                                ),
+                                icon: const Icon(Icons.edit_calendar_outlined),
+                                label: const TrText('Edit employee assignment'),
+                                onPressed: () {
+                                  pushAdminPage<void>(
+                                    context,
+                                    AssignEmployeeSpotScreen(
+                                      spot: spot,
+                                      assignment: employee,
+                                    ),
+                                  );
+                                },
+                              ),
+                              const SizedBox(height: 8),
+                              OutlinedButton.icon(
+                                icon: const Icon(Icons.event_busy_outlined),
+                                label: const TrText('Release spot'),
+                                onPressed: () async {
+                                  final confirmed = await showDialog<bool>(
+                                    context: sheetContext,
+                                    builder: (dialog) => AlertDialog(
+                                      title: const TrText('Remove assignment?'),
+                                      content: const TrText(
+                                        'Remove this employee schedule from the spot?',
+                                      ),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialog),
+                                          child: const TrText('Cancel'),
+                                        ),
+                                        FilledButton(
+                                          onPressed: () =>
+                                              Navigator.pop(dialog, true),
+                                          child: const TrText('Release spot'),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                  if (confirmed != true ||
+                                      !sheetContext.mounted) {
+                                    return;
+                                  }
+                                  try {
+                                    await repository.removeStaffAssignment(
+                                      employee.id,
+                                    );
+                                    await admin.refreshAfterChange();
+                                  } catch (_) {
+                                    if (sheetContext.mounted) {
+                                      ScaffoldMessenger.of(
+                                        sheetContext,
+                                      ).showSnackBar(
+                                        const SnackBar(
+                                          content: TrText(
+                                            'Could not remove the assignment.',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 12),

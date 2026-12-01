@@ -5,6 +5,7 @@ class EmployeeAssignment {
     required this.spotCode,
     required this.zoneId,
     required this.employee,
+    required this.workerId,
     required this.days,
     required this.startMinute,
     required this.endMinute,
@@ -16,6 +17,7 @@ class EmployeeAssignment {
   final String spotCode;
   final String zoneId;
   final String employee;
+  final String workerId;
   final List<int> days;
   final int startMinute;
   final int endMinute;

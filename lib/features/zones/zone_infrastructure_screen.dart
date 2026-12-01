@@ -1,6 +1,8 @@
 import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
+
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -13,11 +15,25 @@ import '../../data/models/parking_spot.dart';
 import '../../data/remote/remote_parking_repository.dart';
 import '../../domain/parking_rules.dart';
 
+typedef ZonePlanDraft = ({
+  Uint8List image,
+  List<FloorPlanSpot> spots,
+  Map<String, Set<SpotType>> types,
+});
+
 class ZoneInfrastructureScreen extends StatefulWidget {
-  const ZoneInfrastructureScreen({super.key, this.zoneId, this.draft});
+  const ZoneInfrastructureScreen({
+    super.key,
+    this.zoneId,
+    this.draft,
+    this.initialPlan,
+    this.onPlanSelected,
+  });
 
   final String? zoneId;
   final ParkingZone? draft;
+  final ZonePlanDraft? initialPlan;
+  final ValueChanged<ZonePlanDraft>? onPlanSelected;
 
   @override
   State<ZoneInfrastructureScreen> createState() =>
@@ -28,9 +44,11 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
   static const _picker = MethodChannel('spotgo/floor-plan');
   late String? _zoneId = widget.zoneId;
   FloorPlanPreview? _current;
-  Uint8List? _selectedImage;
-  List<FloorPlanSpot> _detected = [];
-  final _spotTypes = <String, Set<SpotType>>{};
+  late Uint8List? _selectedImage = widget.initialPlan?.image;
+  late List<FloorPlanSpot> _detected = widget.initialPlan?.spots ?? [];
+  late final _spotTypes = <String, Set<SpotType>>{
+    ...?widget.initialPlan?.types,
+  };
   final _savedTypes = <String, Set<SpotType>>{};
   String? _error;
   bool _busy = false;
@@ -277,6 +295,15 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
   Future<void> _publish() async {
     final image = _selectedImage;
     if (image == null || _detected.isEmpty || _busy) return;
+    if (widget.onPlanSelected case final select?) {
+      select((
+        image: image,
+        spots: List.of(_detected),
+        types: Map.of(_spotTypes),
+      ));
+      Navigator.of(context).pop();
+      return;
+    }
     final admin = AdminScope.of(context);
     final repository = admin.liveParking!;
     setState(() {
@@ -321,8 +348,20 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
     final admin = AdminScope.of(context);
     final draft = _selectedImage != null;
     final selected = <String>{};
-    final labels = <SpotType>{};
     final pending = <String, Set<SpotType>>{};
+    final groupLabels = <SpotType>{};
+    final groupBaseline = <String, Set<SpotType>>{};
+    Set<SpotType> labelsFor(String code) =>
+        {...?(pending[code] ?? types[code])}..remove(SpotType.standard);
+    void savePending(String code, Set<SpotType> labels) {
+      final original = {...?types[code]}..remove(SpotType.standard);
+      if (setEquals(labels, original)) {
+        pending.remove(code);
+      } else {
+        pending[code] = labels;
+      }
+    }
+
     final result = await showDialog<Map<String, Set<SpotType>>>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -337,8 +376,8 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
                 children: [
                   TrText(
                     selected.isEmpty
-                        ? 'Tap a spot on the plan to edit its labels.'
-                        : 'Editing spot ${selected.single}',
+                        ? 'Select one or more spots to edit their labels.'
+                        : '${selected.length} spots selected',
                   ),
                   const SizedBox(height: 12),
                   _PlanImage(
@@ -347,15 +386,15 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
                     types: {...types, ...pending},
                     selected: selected,
                     onSelect: (code) => update(() {
-                      selected
+                      if (!selected.remove(code)) selected.add(code);
+                      groupLabels.clear();
+                      groupBaseline
                         ..clear()
-                        ..add(code);
-                      labels
-                        ..clear()
-                        ..addAll(
-                          pending[code] ?? types[code] ?? const <SpotType>{},
+                        ..addEntries(
+                          selected.map(
+                            (code) => MapEntry(code, labelsFor(code)),
+                          ),
                         );
-                      labels.remove(SpotType.standard);
                     }),
                   ),
                   const SizedBox(height: 16),
@@ -365,39 +404,66 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
                   ),
                   const SizedBox(height: 4),
                   TrText(
-                    'Standard applies when no other label is selected.',
+                    selected.length > 1
+                        ? 'Labels are added to each selected spot. Choose Standard to clear them all.'
+                        : 'Select Standard to clear the other labels.',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
+                    runSpacing: 8,
                     children: [
                       for (final option in SpotType.values)
                         FilterChip(
                           label: TrText(_typeName(option)),
-                          showCheckmark: false,
-                          selected:
-                              selected.isNotEmpty &&
-                              (option == SpotType.standard
-                                  ? labels.isEmpty
-                                  : labels.contains(option)),
-                          onSelected:
-                              selected.isEmpty || option == SpotType.standard
+                          showCheckmark: true,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          selected: selected.length > 1
+                              ? groupLabels.contains(option)
+                              : selected.isNotEmpty &&
+                                    (option == SpotType.standard
+                                        ? labelsFor(selected.single).isEmpty
+                                        : labelsFor(selected.single)
+                                              .contains(option)),
+                          onSelected: selected.isEmpty
                               ? null
                               : (enabled) => update(() {
-                                  if (enabled) {
-                                    labels.add(option);
+                                  if (selected.length > 1) {
+                                    if (!enabled) {
+                                      groupLabels.remove(option);
+                                    } else {
+                                      if (option == SpotType.standard) {
+                                        groupLabels.clear();
+                                      } else {
+                                        groupLabels.remove(SpotType.standard);
+                                      }
+                                      groupLabels.add(option);
+                                    }
+                                    for (final code in selected) {
+                                      savePending(
+                                        code,
+                                        groupLabels.contains(SpotType.standard)
+                                            ? <SpotType>{}
+                                            : {
+                                                ...groupBaseline[code]!,
+                                                ...groupLabels,
+                                              },
+                                      );
+                                    }
                                   } else {
-                                    labels.remove(option);
-                                  }
-                                  final code = selected.single;
-                                  final original = {...?types[code]}
-                                    ..remove(SpotType.standard);
-                                  if (labels.length == original.length &&
-                                      labels.containsAll(original)) {
-                                    pending.remove(code);
-                                  } else {
-                                    pending[code] = Set.of(labels);
+                                    final code = selected.single;
+                                    final labels = labelsFor(code);
+                                    if (option == SpotType.standard) {
+                                      labels.clear();
+                                    } else if (enabled) {
+                                      labels.add(option);
+                                    } else {
+                                      labels.remove(option);
+                                    }
+                                    savePending(code, labels);
                                   }
                                 }),
                         ),
@@ -410,7 +476,7 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
           actions: [
             Row(
               children: [
-                TextButton(
+                OutlinedButton(
                   onPressed: () => Navigator.pop(context),
                   child: const TrText('Cancel'),
                 ),
@@ -509,7 +575,9 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
             const TrText('Choose a PNG or JPEG to update the parking map.'),
             const SizedBox(height: 16),
             InputDecorator(
-              decoration: const InputDecoration(label: TrText('Parking facility')),
+              decoration: const InputDecoration(
+                label: TrText('Parking facility'),
+              ),
               child: TrText(admin.facilityName),
             ),
             const SizedBox(height: 12),
@@ -517,7 +585,9 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
               borderRadius: BorderRadius.circular(12),
               onTap: _zoneId == null || _busy ? null : _chooseFloor,
               child: InputDecorator(
-                decoration: const InputDecoration(label: TrText('Floor / level')),
+                decoration: const InputDecoration(
+                  label: TrText('Floor / level'),
+                ),
                 child: Row(
                   children: [
                     Expanded(child: TrText(zoneName)),
@@ -612,6 +682,8 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
                 child: TrText(
                   _busy
                       ? 'Working…'
+                      : widget.onPlanSelected != null
+                      ? 'Use this floor plan'
                       : _current == null
                       ? 'Upload floor plan'
                       : 'Replace floor plan',
@@ -736,7 +808,9 @@ class _SpotTypeTile extends StatelessWidget {
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
-                  children: [TrText(code, style: const TextStyle(fontSize: 12))],
+                  children: [
+                    TrText(code, style: const TextStyle(fontSize: 12)),
+                  ],
                 ),
               ),
             ),

@@ -15,7 +15,7 @@ Future<void> showAccountSheet(BuildContext context) {
     isScrollControlled: true,
     useRootNavigator: true,
     builder: (sheetContext) => SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -54,6 +54,22 @@ Future<void> showAccountSheet(BuildContext context) {
                   title: 'Assigned facility',
                   subtitle: '${account.facilityName} · ${account.district}',
                 ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            SectionCard(
+              children: [
+                const InfoRow(title: 'Parking contact details'),
+                if (account.facilityEmail case final email?)
+                  InfoRow(title: 'Email', subtitle: email),
+                if (account.facilityPhone case final phone?)
+                  InfoRow(title: 'Contact phone', subtitle: phone),
+                if (account.facilityWebsite case final website?)
+                  InfoRow(title: 'Parking website', subtitle: website),
+                if (account.facilityEmail == null &&
+                    account.facilityPhone == null &&
+                    account.facilityWebsite == null)
+                  const InfoRow(title: 'No parking contact details yet'),
               ],
             ),
             const SizedBox(height: 14),

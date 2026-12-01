@@ -67,7 +67,7 @@ class _AuditHistoryScreenState extends State<AuditHistoryScreen> {
     return '$date · $time';
   }
 
-  String _detailValue(String key, String value) {
+  String _detailValue(BuildContext context, String key, String value) {
     if (key == 'start_at' || key == 'end_at') {
       final time = DateTime.tryParse(value);
       return time == null ? value : _dateTime(time);
@@ -83,11 +83,15 @@ class _AuditHistoryScreenState extends State<AuditHistoryScreen> {
       const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
       final days = RegExp(r'[1-7]')
           .allMatches(value)
-          .map((day) => names[int.parse(day[0]!) - 1])
+          .map((day) => context.tr(names[int.parse(day[0]!) - 1]))
           .join(', ');
       return days.isEmpty ? value : days;
     }
-    return value;
+    return switch (value) {
+      'en-US' => context.tr('English'),
+      'es-419' => context.tr('Spanish'),
+      _ => context.tr(value),
+    };
   }
 
   void _open(AuditEntry event) {
@@ -117,9 +121,15 @@ class _AuditHistoryScreenState extends State<AuditHistoryScreen> {
                   if (event.result case final result?)
                     InfoRow(title: 'Result', subtitle: result),
                   if (event.before.isNotEmpty)
-                    InfoRow(title: 'Before', subtitle: event.before),
+                    InfoRow(
+                      title: 'Before',
+                      subtitle: _detailValue(sheet, 'before', event.before),
+                    ),
                   if (event.after.isNotEmpty)
-                    InfoRow(title: 'After', subtitle: event.after),
+                    InfoRow(
+                      title: 'After',
+                      subtitle: _detailValue(sheet, 'after', event.after),
+                    ),
                   for (final detail in event.details.entries)
                     if (!const {
                       'actor_role',
@@ -128,7 +138,7 @@ class _AuditHistoryScreenState extends State<AuditHistoryScreen> {
                     }.contains(detail.key))
                       InfoRow(
                         title: detail.key.replaceAll('_', ' '),
-                        subtitle: _detailValue(detail.key, detail.value),
+                        subtitle: _detailValue(sheet, detail.key, detail.value),
                       ),
                 ],
               ),
@@ -171,7 +181,9 @@ class _AuditHistoryScreenState extends State<AuditHistoryScreen> {
                 child: ListTile(
                   leading: const Icon(Icons.history_rounded),
                   title: TrText(event.action),
-                  subtitle: TrText('${event.actor} · ${_dateTime(event.at)}'),
+                  subtitle: Text(
+                    '${context.tr(event.actor)} · ${_dateTime(event.at)}',
+                  ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _open(event),
                 ),

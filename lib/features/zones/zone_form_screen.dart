@@ -33,6 +33,7 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
   final _fraction = TextEditingController();
 
   ParkingZone? _original;
+  ZonePlanDraft? _planDraft;
   int? _opensAt;
   int? _closesAt;
   ZoneStatus _status = ZoneStatus.active;
@@ -179,6 +180,12 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
       ZoneInfrastructureScreen(
         zoneId: widget.zoneId,
         draft: _isEdit ? null : _draft(),
+        initialPlan: _planDraft,
+        onPlanSelected: _isEdit
+            ? null
+            : (plan) {
+                if (mounted) setState(() => _planDraft = plan);
+              },
       ),
     );
     if (!mounted || zoneId == null) return;
@@ -186,6 +193,10 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
   }
 
   Future<void> _save() async {
+    final admin = AdminScope.of(context);
+    final needsPlan = !_isEdit && admin.usesLiveData;
+    final plan = _planDraft;
+    if (needsPlan && plan == null) return;
     FocusScope.of(context).unfocus();
     final fieldsValid = _formKey.currentState!.validate();
     final formError = _formLevelError();
@@ -196,10 +207,25 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
 
     setState(() => _saving = true);
     try {
-      await AdminScope.of(context).saveZone(draft);
+      var message = '${draft.name} saved';
+      if (needsPlan && plan != null) {
+        final published = await admin.liveParking!.publishFloorPlan(
+          image: plan.image,
+          expectedVersion: 0,
+          spotTypes: plan.types,
+          draft: draft,
+        );
+        if (published.billingStatus != null &&
+            published.billingStatus != 'APPROVED') {
+          message = 'Floor plan published. Open Billing → Additional spots to pay and activate the new spots.';
+        }
+        await admin.refreshAfterChange();
+      } else {
+        await admin.saveZone(draft);
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: TrText('${draft.name} saved')));
+          .showSnackBar(SnackBar(content: TrText(message)));
       Navigator.of(context).pop();
     } on ParkingRuleException catch (e) {
       await _showSaveError(e.message);
@@ -210,12 +236,62 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
     }
   }
 
-  Future<void> _showSaveError(String message) async {
+  Future<void> _deleteZone() async {
+    final admin = AdminScope.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const TrText('Delete parking zone?'),
+        content: const TrText(
+          'The zone will be removed from the list. All spots must be available and any active bookings, assignments or issues must be cleared first.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const TrText('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: AppColors.onPrimary,
+            ),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const TrText('Delete zone'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    setState(() => _saving = true);
+    try {
+      await admin.liveParking!.deleteZone(widget.zoneId!);
+      await admin.refreshAfterChange();
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: TrText('Parking zone deleted')));
+      Navigator.pop(context);
+    } on ParkingRuleException catch (error) {
+      await _showSaveError(
+        error.message,
+        title: 'Could not delete parking zone',
+      );
+    } catch (_) {
+      await _showSaveError('Try again', title: 'Could not delete parking zone');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _showSaveError(
+    String message, {
+    String title = 'Could not save parking zone',
+  }) async {
     if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const TrText('Could not save parking zone'),
+        title: TrText(title),
         content: TrText(message),
         actions: [
           FilledButton(
@@ -273,7 +349,9 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                     key: const Key('zone-name'),
                     controller: _name,
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(label: TrText('Zone name')),
+                    decoration: const InputDecoration(
+                      label: TrText('Zone name'),
+                    ),
                     validator: (v) => _required(v, 'zone name'),
                   ),
                   const SizedBox(height: 14),
@@ -292,14 +370,18 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                       controller: _district,
                       enabled: !admin.usesLiveData,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(label: TrText('District')),
+                      decoration: const InputDecoration(
+                        label: TrText('District'),
+                      ),
                       validator: (v) => _required(v, 'district'),
                     ),
                     right: InputDecorator(
                       decoration: const InputDecoration(
                         label: TrText('Total spots'),
                       ),
-                      child: TrText('${_spotIds.length}'),
+                      child: TrText(
+                        '${_planDraft?.spots.length ?? _spotIds.length}',
+                      ),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -484,6 +566,14 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                   ),
                   const SizedBox(height: 16),
                   if (admin.usesLiveData) ...[
+                    if (!_isEdit) ...[
+                      NoticeCard(
+                        message: _planDraft == null
+                            ? 'Upload a floor plan with detected spots in Parking infrastructure to create this zone.'
+                            : 'Floor plan ready. Select Create zone to save it.',
+                      ),
+                      const SizedBox(height: 12),
+                    ],
                     OutlinedButton.icon(
                       onPressed: _saving ? null : _openInfrastructure,
                       icon: const Icon(Icons.map_outlined),
@@ -493,7 +583,13 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                   ],
                   FilledButton(
                     key: const Key('zone-save'),
-                    onPressed: _saving ? null : _save,
+                    onPressed:
+                        _saving ||
+                            (admin.usesLiveData &&
+                                !_isEdit &&
+                                _planDraft == null)
+                        ? null
+                        : _save,
                     child: _saving
                         ? const SizedBox(
                             width: 22,
@@ -502,6 +598,18 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                           )
                         : TrText(_isEdit ? 'Save changes' : 'Create zone'),
                   ),
+                  if (_isEdit && admin.liveParking != null) ...[
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.danger,
+                        side: const BorderSide(color: AppColors.danger),
+                      ),
+                      onPressed: _saving ? null : _deleteZone,
+                      icon: const Icon(Icons.delete_outline),
+                      label: const TrText('Delete zone'),
+                    ),
+                  ],
                 ],
               ),
             ),

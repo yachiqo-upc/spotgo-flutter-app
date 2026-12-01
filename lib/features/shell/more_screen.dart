@@ -36,7 +36,7 @@ class MoreScreen extends StatelessWidget {
           'more-infrastructure',
         ),
       (MoreDestination.audit, 'Audit history', 'more-audit'),
-      (MoreDestination.reports, 'Occupancy reports', 'more-reports'),
+      (MoreDestination.reports, 'Occupancy metrics', 'more-reports'),
       if (hasInfrastructure)
         (MoreDestination.employees, 'Employees', 'more-employees'),
       if (hasInfrastructure)

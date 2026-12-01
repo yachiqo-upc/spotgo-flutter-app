@@ -140,9 +140,7 @@ class RemoteAuthRepository implements AuthRepository {
       if (error.code == GoogleSignIn.kSignInCanceledError) {
         throw const AuthException('Google sign-in was cancelled.');
       }
-      throw AuthException(
-        error.message ?? 'Google sign-in failed. Try again.',
-      );
+      throw AuthException(error.message ?? 'Google sign-in failed. Try again.');
     } catch (_) {
       throw const AuthException('Google sign-in failed. Try again.');
     }
@@ -174,14 +172,13 @@ class RemoteAuthRepository implements AuthRepository {
     }
   }
 
-  GoogleSignIn _buildGoogleSignIn(String clientId) =>
-      _google ??= GoogleSignIn(
-        // Android resolves the ID token audience from `serverClientId`, iOS
-        // from `clientId`; both receive the same web OAuth client ID.
-        clientId: clientId,
-        serverClientId: clientId,
-        scopes: const ['email'],
-      );
+  GoogleSignIn _buildGoogleSignIn(String clientId) => _google ??= GoogleSignIn(
+    // Android resolves the ID token audience from `serverClientId`, iOS
+    // from `clientId`; both receive the same web OAuth client ID.
+    clientId: clientId,
+    serverClientId: clientId,
+    scopes: const ['email'],
+  );
 
   /// Stores the session and resolves the Parking Admin account it belongs to.
   Future<AdminAccount> _openSession(Json session) async {
@@ -194,6 +191,7 @@ class RemoteAuthRepository implements AuthRepository {
       final tenant = await api.object('/tenants/$tenantId');
       api.tenant = tenant;
       final address = tenant['address'] as String? ?? '';
+      final contact = tenant['contactData'] as Map<String, dynamic>?;
       return AdminAccount(
         id: session['accountId'] as String,
         fullName: session['email'] as String,
@@ -202,6 +200,9 @@ class RemoteAuthRepository implements AuthRepository {
         enabled: true,
         facilityName: tenant['name'] as String,
         district: address.split(',').last.trim(),
+        facilityEmail: contact?['email'] as String?,
+        facilityPhone: contact?['phone'] as String?,
+        facilityWebsite: contact?['website'] as String?,
       );
     } catch (_) {
       // The device Google session is kept so linking can still run on the

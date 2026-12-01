@@ -72,7 +72,7 @@ class ParkingZonesScreen extends StatelessWidget {
                 ),
                 title: TrText(zone.name),
                 subtitle: TrText(
-                  '${admin.spotsOfZone(zone.id).length} spots · ${zone.isActive ? 'Active' : 'Unavailable'}',
+                  '${context.tr('${admin.spotsOfZone(zone.id).length} spots')} · ${context.tr(zone.status.label)}',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {
@@ -90,7 +90,7 @@ class ParkingZonesScreen extends StatelessWidget {
       );
     }
     final free = admin.countBy(SpotAvailability.available);
-    final activeZones = admin.zones.where((z) => z.isActive).length;
+    final availableZones = admin.zones.where((z) => z.isActive).length;
 
     return SingleChildScrollView(
       child: PageContainer(
@@ -111,7 +111,7 @@ class ParkingZonesScreen extends StatelessWidget {
                   title: admin.facilityName,
                   subtitle:
                       '${admin.district} · ${admin.totalSpots} spots · '
-                      '$activeZones active zones',
+                      '$availableZones available zones',
                   trailing: '$free free',
                 ),
               ],
@@ -209,8 +209,8 @@ class _ZoneCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: TrText(
-                      '${zone.allowedTypes.map((t) => t.label).join(' · ')}\n'
-                      '${zone.authorizedProfiles.map((p) => p.label).join(' · ')}',
+                      '${zone.allowedTypes.map((t) => context.tr(t.label)).join(' · ')}\n'
+                      '${zone.authorizedProfiles.map((p) => context.tr(p.label)).join(' · ')}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                   ),

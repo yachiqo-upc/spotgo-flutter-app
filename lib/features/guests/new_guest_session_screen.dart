@@ -1,4 +1,5 @@
 import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -376,7 +377,9 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
                             decoration: const InputDecoration(
                               label: TrText('Start time'),
                             ),
-                            child: TrText('Now · ${Formatters.time(admin.now)}'),
+                            child: TrText(
+                              'Now · ${Formatters.time(admin.now)}',
+                            ),
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -405,12 +408,9 @@ class _NewGuestSessionScreenState extends State<NewGuestSessionScreen> {
                   NoticeCard(
                     title: 'Assignment rules',
                     message:
-                        'Only Available spots can start a session. '
-                        '${floorId == null ? '' : '${assignable.length} available on this floor. '}'
-                        'Reserved, Occupied and '
-                        'Unavailable spots are blocked. No Driver account, '
-                        'reservation or digital payment is created; payment '
-                        'is collected at the exit.',
+                        '${context.tr('Only Available spots can start a session.')} '
+                        '${floorId == null ? '' : '${context.tr('${assignable.length} available on this floor.')} '}'
+                        '${context.tr('Reserved, Occupied and Unavailable spots are blocked. No Driver account, reservation or digital payment is created; payment is collected at the exit.')}',
                   ),
                   const SizedBox(height: 16),
                   if (_error != null) ...[
