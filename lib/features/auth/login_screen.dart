@@ -7,6 +7,7 @@ import '../../core/widgets/cards.dart';
 import '../../core/widgets/page_layout.dart';
 import '../../core/widgets/spotgo_logo.dart';
 import '../../data/mock/mock_auth_repository.dart';
+import '../legal/terms_and_conditions_screen.dart';
 import 'password_reset_dialog.dart';
 
 /// Sign in for provisioned Parking Admin accounts. There is no public sign-up.
@@ -197,6 +198,12 @@ class _LoginScreenState extends State<LoginScreen> {
                             'local sample data.',
                       ),
                     ],
+                    const SizedBox(height: 12),
+                    TextButton(
+                      key: const Key('terms-login-link'),
+                      onPressed: () => showTermsAndConditions(context),
+                      child: const TrText('Terms and Conditions'),
+                    ),
                   ],
                 ),
               ),

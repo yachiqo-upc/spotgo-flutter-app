@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/cards.dart';
 import '../../l10n/app_localizations.dart';
+import '../legal/terms_and_conditions_screen.dart';
 
 Future<void> showAccountSheet(BuildContext context) {
   final auth = AppScope.of(context).auth;
@@ -100,6 +103,16 @@ Future<void> showAccountSheet(BuildContext context) {
                       ),
                   ],
                 );
+              },
+            ),
+            const SizedBox(height: 8),
+            ListTile(
+              key: const Key('terms-profile-link'),
+              leading: const Icon(Icons.description_outlined),
+              title: const TrText('Terms and Conditions'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                unawaited(showTermsAndConditions(context));
               },
             ),
             const SizedBox(height: 16),

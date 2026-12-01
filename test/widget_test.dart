@@ -33,6 +33,7 @@ void main() {
 
     expect(find.text('Sign in'), findsWidgets);
     expect(find.textContaining('Create account'), findsNothing);
+    expect(find.byKey(const Key('terms-login-link')), findsOneWidget);
   });
 
   testWidgets('rejects invalid credentials', (tester) async {
@@ -62,6 +63,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Account'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('terms-profile-link')), findsOneWidget);
     await tester.tap(find.byKey(const Key('sign-out')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('login-submit')), findsOneWidget);

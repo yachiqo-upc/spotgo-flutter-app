@@ -66,6 +66,10 @@ const spanishMessages = <String, String>{
   "The expected checkout plus the 5-minute tolerance has passed. The amount includes the additional time.": "Ya pasó la hora prevista de salida y los 5 minutos de tolerancia. El importe incluye el tiempo adicional.",
   "This Administrator manages the assigned facility only. A spot can belong to one zone at a time. Reservations follow operating hours and billing rules; changes are recorded in audit history.": "El administrador gestiona el estacionamiento asignado. Cada plaza pertenece a una sola zona. Las reservas siguen los horarios y las reglas de cobro. Los cambios quedan en el historial de auditoría.",
   "Account": "Cuenta",
+  "Terms and Conditions": "Términos y condiciones",
+  "Could not load Terms and Conditions.":
+      "No se pudieron cargar los términos y condiciones.",
+  "Could not open this link.": "No se pudo abrir este enlace.",
   "Language": "Idioma",
   "Role": "Rol",
   "Assigned facility": "Estacionamiento asignado",
