@@ -16,10 +16,7 @@ enum ReportRange {
   (DateTime start, DateTime end) interval(DateTime now) {
     final local = now.toLocal();
     final todayMidnight = DateTime(local.year, local.month, local.day);
-    return (
-      todayMidnight.subtract(Duration(days: daysBeforeToday)),
-      local,
-    );
+    return (todayMidnight.subtract(Duration(days: daysBeforeToday)), local);
   }
 }
 
@@ -135,27 +132,32 @@ class OccupancyReport {
         if (!sample.at.isBefore(start) && !sample.at.isAfter(end)) sample,
     ];
 
+    final facilitySamples = inRange.where((sample) => sample.zoneId == null);
+    final summarySamples = facilitySamples.isEmpty ? inRange : facilitySamples;
+
     double? average;
     double? peak;
     DateTime? peakAt;
-    if (inRange.isNotEmpty) {
+    if (summarySamples.isNotEmpty) {
       var total = 0.0;
       var highest = -1.0;
-      for (final sample in inRange) {
+      for (final sample in summarySamples) {
         total += sample.occupancy;
         if (sample.occupancy > highest) {
           highest = sample.occupancy;
           peakAt = sample.at;
         }
       }
-      average = total / inRange.length;
+      average = total / summarySamples.length;
       peak = highest < 0 ? null : highest;
     }
 
     final perHour = <int, List<double>>{};
     final perZone = <String, List<double>>{};
-    for (final sample in inRange) {
+    for (final sample in summarySamples) {
       (perHour[sample.at.hour] ??= []).add(sample.occupancy);
+    }
+    for (final sample in inRange) {
       final zoneId = sample.zoneId;
       if (zoneId != null) (perZone[zoneId] ??= []).add(sample.occupancy);
     }

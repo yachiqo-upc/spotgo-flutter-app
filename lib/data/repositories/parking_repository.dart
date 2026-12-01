@@ -33,7 +33,10 @@ abstract interface class ParkingRepository {
   /// The result only reflects records that exist inside the period; occupancy
   /// stays `null` and counters stay `0` when the period has none, so the UI
   /// can say there is no data instead of inventing values.
-  Future<OccupancyReport> fetchOccupancyReport(ReportRange range);
+  Future<OccupancyReport> fetchOccupancyReport(
+    ReportRange range, {
+    String? zoneId,
+  });
 
   Future<ParkingZone> saveZone(ParkingZone zone, {required String actor});
 

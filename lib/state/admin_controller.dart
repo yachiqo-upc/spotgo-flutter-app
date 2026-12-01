@@ -77,20 +77,7 @@ class AdminController extends ChangeNotifier {
   List<ParkingSpot> spotsOfZone(String zoneId) =>
       spots.where((s) => s.zoneId == zoneId).toList();
 
-  Future<void> load() async {
-    _loading = true;
-    _error = null;
-    _notify();
-    try {
-      _snapshot = await _repository.fetchSnapshot();
-    } catch (_) {
-      _error =
-          'Could not load the parking data. Check the connection and retry.';
-    } finally {
-      _loading = false;
-      _notify();
-    }
-  }
+  Future<void> load() => refresh();
 
   /// Reloads without hiding the current data (pull to refresh, live updates).
   Future<void> refresh() => _refreshInFlight ??= _refresh().whenComplete(
@@ -103,13 +90,22 @@ class AdminController extends ChangeNotifier {
   }
 
   Future<void> _refresh() async {
+    if (_disposed) return;
+    if (!hasData && _error == null) {
+      _loading = true;
+      _notify();
+    }
     try {
       _snapshot = await _repository.fetchSnapshot();
       _error = null;
     } catch (_) {
-      _error = 'Live update failed. Showing the last data received.';
+      _error = hasData
+          ? 'Live update failed. Showing the last data received.'
+          : 'Could not load the parking data. Check the connection and retry.';
+    } finally {
+      _loading = false;
+      _notify();
     }
-    _notify();
   }
 
   Future<ParkingZone> saveZone(ParkingZone zone) =>

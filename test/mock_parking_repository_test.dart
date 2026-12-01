@@ -5,6 +5,7 @@ import 'package:spotgo_mobile_app/data/models/guest_session.dart';
 import 'package:spotgo_mobile_app/data/models/operational_alert.dart';
 import 'package:spotgo_mobile_app/data/models/parking_spot.dart';
 import 'package:spotgo_mobile_app/data/repositories/parking_repository.dart';
+import 'package:spotgo_mobile_app/domain/occupancy_report.dart';
 import 'package:spotgo_mobile_app/domain/parking_rules.dart';
 
 const _actor = 'Parking Admin Demo';
@@ -47,6 +48,21 @@ void main() {
       expect(spot.occupancy, OccupancyStatus.available);
       expect(spot.availability, SpotAvailability.occupied);
       expect(snapshot.audit.single.action, contains('Started guest session'));
+    },
+  );
+
+  test(
+    'an occupancy report filters its metrics to the selected zone',
+    () async {
+      final snapshot = await repository.fetchSnapshot();
+      final zoneId = snapshot.zones.first.id;
+      final report = await repository.fetchOccupancyReport(
+        ReportRange.last7Days,
+        zoneId: zoneId,
+      );
+      expect(report.hasData, isTrue);
+      expect(report.zones.map((zone) => zone.zoneId), [zoneId]);
+      expect(report.byHour, isNotEmpty);
     },
   );
 
