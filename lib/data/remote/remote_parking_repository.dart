@@ -72,8 +72,9 @@ class RemoteParkingRepository implements ParkingRepository {
   }
 
   Future<void> saveParkingConfiguration({
-    required String address,
-    required String district,
+    required String email,
+    required String phone,
+    required String website,
     required int opens,
     required int closes,
     required double price,
@@ -82,21 +83,28 @@ class RemoteParkingRepository implements ParkingRepository {
     final path = '/tenants/${_tenant['tenantId']}';
     final tenant = await api.object(path);
     final rules = _json(tenant['rules']);
-    await _updateTenant(path, tenant, address, {
-      ...rules,
-      'district': district,
-      'operating_hours': {
-        'opens_at_minutes': opens,
-        'closes_at_minutes': closes,
+    await _updateTenant(
+      path,
+      tenant,
+      tenant['address'] as String,
+      {
+        ...rules,
+        'operating_hours': {
+          'opens_at_minutes': opens,
+          'closes_at_minutes': closes,
+        },
+        'tariff_rules': {
+          ..._json(rules['tariff_rules']),
+          'period_minutes': minutes,
+          'price_per_period': price,
+          'rounding': 'PRORATED',
+        },
       },
-      'tariff_rules': {
-        ..._json(rules['tariff_rules']),
-        'period_minutes': minutes,
-        'price_per_period': price,
-        'rounding': 'PRORATED',
-      },
-    });
+      contact: {'email': email, 'phone': phone, 'website': website},
+    );
   }
+
+  Json get parkingContact => _json(_tenant['contactData']);
 
   List<String> get parkingRules =>
       (_json(_tenant['rules'])['coexistence_rules'] as List? ?? const [])
@@ -116,8 +124,9 @@ class RemoteParkingRepository implements ParkingRepository {
     String path,
     Json tenant,
     String address,
-    Json rules,
-  ) async {
+    Json rules, {
+    Json? contact,
+  }) async {
     api.tenant = await api.object(
       path,
       method: 'PUT',
@@ -125,7 +134,7 @@ class RemoteParkingRepository implements ParkingRepository {
         'name': tenant['name'],
         'address': address,
         'coordinates': tenant['coordinates'],
-        'contactData': tenant['contactData'],
+        'contactData': contact ?? tenant['contactData'],
         'status': tenant['status'],
         'rules': rules,
       },

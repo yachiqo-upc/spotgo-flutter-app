@@ -866,10 +866,7 @@ Future<void> showSpotDetails(
                                     return;
                                   }
                                   try {
-                                    await repository.removeStaffAssignment(
-                                      employee.id,
-                                    );
-                                    await admin.refreshAfterChange();
+                                    await admin.releaseEmployeeSpot(employee);
                                   } catch (_) {
                                     if (sheetContext.mounted) {
                                       ScaffoldMessenger.of(

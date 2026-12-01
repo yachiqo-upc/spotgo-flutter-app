@@ -15,6 +15,11 @@ class AppLocalizations {
     if (_messages.isEmpty) return text;
     final direct = _messages[text];
     if (direct != null) return direct;
+    final spot = _spotMessage.firstMatch(text);
+    if (spot != null) {
+      final reason = _messages[spot[2]];
+      if (reason != null) return 'Plaza ${spot[1]} $reason';
+    }
     for (final (pattern, replacement) in _templates) {
       final match = pattern.firstMatch(text);
       if (match != null) {
@@ -26,6 +31,8 @@ class AppLocalizations {
     }
     return text;
   }
+
+  static final _spotMessage = RegExp(r'^Spot (\S+) (.+)$');
 
   static final _templates = <(RegExp, String)>[
     (RegExp(r'^Spot (\S+)$'), 'Plaza {1}'),

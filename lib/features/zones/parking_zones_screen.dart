@@ -47,6 +47,7 @@ class ParkingZonesScreen extends StatelessWidget {
             title: 'Parking infrastructure',
             subtitle:
                 '${admin.facilityName} · Choose a floor to view or replace its plan',
+            onProfileTap: () => showAccountSheet(context),
             onBack: () => Navigator.of(context).maybePop(),
           ),
           if (admin.zones.isEmpty)

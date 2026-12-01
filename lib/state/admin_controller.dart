@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/models/admin_account.dart';
+import '../data/models/employee_assignment.dart';
 import '../data/models/guest_session.dart';
 import '../data/models/operational_alert.dart';
 import '../data/models/parking_snapshot.dart';
@@ -113,6 +114,38 @@ class AdminController extends ChangeNotifier {
 
   Future<ParkingZone> saveZone(ParkingZone zone) =>
       _mutate(() => _repository.saveZone(zone, actor: account.fullName));
+
+  Future<void> releaseEmployeeSpot(EmployeeAssignment assignment) async {
+    await liveParking!.removeStaffAssignment(assignment.id);
+    await _refreshInFlight;
+    if (_disposed) return;
+    final current = _snapshot;
+    if (current != null) {
+      _snapshot = ParkingSnapshot(
+        facilityName: current.facilityName,
+        district: current.district,
+        zones: current.zones,
+        spots: [
+          for (final spot in current.spots)
+            if (spot.id == assignment.spotId)
+              spot.copyWith(
+                employeeAssignments: spot.employeeAssignments
+                    .where((item) => item.id != assignment.id)
+                    .toList(),
+              )
+            else
+              spot,
+        ],
+        alerts: current.alerts,
+        guestSessions: current.guestSessions,
+        outstandingBalances: current.outstandingBalances,
+        audit: current.audit,
+        updatedAt: current.updatedAt,
+      );
+      _notify();
+    }
+    await refresh();
+  }
 
   Future<GuestSession> startGuestSession(GuestSessionDraft draft) => _mutate(
     () => _repository.startGuestSession(draft, actor: account.fullName),

@@ -2,8 +2,46 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:spotgo_mobile_app/app/spotgo_admin_app.dart';
+import 'package:spotgo_mobile_app/app/app_scope.dart';
+import 'package:spotgo_mobile_app/core/theme/app_theme.dart';
 import 'package:spotgo_mobile_app/data/mock/mock_auth_repository.dart';
 import 'package:spotgo_mobile_app/data/mock/mock_parking_repository.dart';
+import 'package:spotgo_mobile_app/data/models/admin_account.dart';
+import 'package:spotgo_mobile_app/data/models/parking_snapshot.dart';
+import 'package:spotgo_mobile_app/data/models/parking_spot.dart';
+import 'package:spotgo_mobile_app/data/remote/remote_parking_repository.dart';
+import 'package:spotgo_mobile_app/data/remote/spotgo_api.dart';
+import 'package:spotgo_mobile_app/features/zones/zone_infrastructure_screen.dart';
+import 'package:spotgo_mobile_app/state/admin_controller.dart';
+
+class _FloorPlanRepository extends RemoteParkingRepository {
+  _FloorPlanRepository() : super(SpotGoApi(Uri.parse('http://localhost')));
+
+  Map<String, Set<SpotType>>? saved;
+
+  @override
+  Future<FloorPlanPreview?> currentFloorPlan(
+    String zoneId, {
+    bool includeImage = true,
+  }) async => const FloorPlanPreview(
+    version: 1,
+    image: null,
+    spots: [FloorPlanSpot('A-01', .1, .1, .2, .2)],
+  );
+
+  @override
+  Future<void> updatePublishedSpotTypes(
+    String zoneId,
+    int version,
+    Map<String, Set<SpotType>> types,
+  ) async {
+    saved = types;
+  }
+
+  @override
+  Future<ParkingSnapshot> fetchSnapshot() =>
+      MockParkingRepository(latency: Duration.zero).fetchSnapshot();
+}
 
 Widget _app() => SpotGoAdminApp(
   authRepository: MockAuthRepository(latency: Duration.zero),
@@ -37,6 +75,65 @@ Future<void> _selectTab(WidgetTester tester, String label) async {
 }
 
 void main() {
+  testWidgets('published floor plan opens the editor and saves spot labels', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final repository = _FloorPlanRepository();
+    final controller = AdminController(
+      repository: repository,
+      account: const AdminAccount(
+        id: 'admin',
+        fullName: 'Admin',
+        email: 'admin@example.test',
+        role: UserRole.parkingAdmin,
+        enabled: true,
+        facilityName: 'Parking',
+        district: 'Lima',
+      ),
+    );
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: AdminScope(
+          controller: controller,
+          child: const ZoneInfrastructureScreen(zoneId: 'floor'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit spots'));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const Key('spot-label-editor'));
+    expect(sheet, findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.tap(find.descendant(of: sheet, matching: find.text('A-01')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Electric charging (EV)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(repository.saved, {
+      'A-01': {SpotType.ev},
+    });
+  });
+  testWidgets('Account changes language before sign-in', (tester) async {
+    await tester.pumpWidget(_app());
+    await tester.tap(find.byTooltip('Account'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to get started.'), findsOneWidget);
+    expect(find.byKey(const Key('sign-out')), findsNothing);
+    await tester.tap(find.text('Español'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Inicia sesión para comenzar.', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('terms-profile-link')), findsNothing);
+  });
   testWidgets('Account switches the dashboard and navigation to Spanish', (
     tester,
   ) async {

@@ -1,6 +1,8 @@
 import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
+import '../shell/account_sheet.dart';
+
 import '../../app/app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/cards.dart';
@@ -67,12 +69,26 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: SpotGoLogo(fontSize: 22),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: SpotGoLogo(fontSize: 22),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: context.tr('Account'),
+                          icon: const Icon(Icons.account_circle_outlined),
+                          onPressed: () => showAccountSheet(context),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 18),
-                    TrText('Parking Admin', style: theme.textTheme.headlineSmall),
+                    TrText(
+                      'Parking Admin',
+                      style: theme.textTheme.headlineSmall,
+                    ),
                     const SizedBox(height: 6),
                     TrText(
                       'Monitor occupancy, alerts, zones and guest sessions.',
@@ -117,7 +133,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         label: TrText('Password'),
                         hint: TrText('Enter your password'),
                         suffixIcon: IconButton(
-                          tooltip: context.tr(_obscure ? 'Show password' : 'Hide password'),
+                          tooltip: context.tr(
+                            _obscure ? 'Show password' : 'Hide password',
+                          ),
                           icon: Icon(
                             _obscure ? Icons.visibility_off : Icons.visibility,
                             color: AppColors.textSecondary,

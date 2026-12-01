@@ -1,4 +1,39 @@
 const spanishMessages = <String, String>{
+  "Remove from parking zones": "Quitar de las zonas de estacionamiento",
+  "All spots must be available to delete this zone.":
+      "Todas las plazas deben estar disponibles para eliminar esta zona.",
+  "The zone will be removed from the list and its history will be kept.":
+      "La zona se quitará de la lista y se conservará su historial.",
+  "Could not save spot labels": "No se pudieron guardar las etiquetas",
+  "is under maintenance. Resolve the maintenance report first.":
+      "está en mantenimiento. Primero resuelve el reporte de mantenimiento.",
+  "has an open parking session. Register the exit first.":
+      "tiene una sesión abierta. Registra la salida primero.",
+  "has an upcoming reservation.": "tiene una reserva futura.",
+  "has a current reservation.": "tiene una reserva vigente.",
+  "is held while a reservation payment is pending.":
+      "está apartada mientras se confirma el pago de una reserva.",
+  "has a pending reservation change.": "tiene un cambio de reserva pendiente.",
+  "has an employee assignment. Remove it first.":
+      "está asignada a un empleado. Quita la asignación primero.",
+  "is inactive. Check its activation in Billing.":
+      "está inactiva. Revisa su activación en Facturación.",
+  "is occupied according to its sensor.": "está ocupada según su sensor.",
+  "has no active sensor. Verify the sensor assignment.":
+      "no tiene un sensor activo. Revisa la asignación del sensor.",
+  "is unavailable because the parking subscription is inactive.": "no está disponible porque la suscripción del estacionamiento está inactiva.",
+  "has no reliable sensor reading. Check the sensor before deleting the zone.": "no tiene una lectura confiable. Revisa el sensor antes de eliminar la zona.",
+  "is unavailable. Check its status in Live Occupancy.":
+      "no está disponible. Consulta su estado en Ocupación en vivo.",
+  "Sign in to get started.": "Inicia sesión para comenzar.",
+  "Edit parking contact details": "Editar datos de contacto",
+  "RUC pending registration": "RUC pendiente de registro",
+  "Remove this card from your payment methods?":
+      "¿Quieres quitar esta tarjeta de tus métodos de pago?",
+  "Website must be an HTTP or HTTPS URL.":
+      "Ingresa una dirección web que empiece con http:// o https://.",
+  "Only a Super Admin can change the parking address or district.":
+      "Solo el superadministrador puede cambiar la dirección o el distrito.",
   "Create zone": "Crear zona",
   "New parking zone": "Nueva zona de estacionamiento",
   "Use this floor plan": "Usar este croquis",

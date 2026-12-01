@@ -15,6 +15,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/cards.dart';
 import '../../core/widgets/page_layout.dart';
 import '../../data/remote/spotgo_api.dart';
+import '../shell/account_sheet.dart';
 
 /// Formats a card number in groups that depend on the brand (Amex uses 4-6-5).
 String formatCardNumber(String digits, String? brand) {
@@ -514,12 +515,46 @@ class _BillingScreenState extends State<BillingScreen> {
 
   /// Asks for a card, confirms the deletion and revokes the token.
   Future<void> _deleteCard(Json card) async {
-    final confirmed = await _confirm(
-      title: 'Delete card',
-      message: context.tr('Delete ${_cardLabel(card)}?'),
-      confirmLabel: 'Delete',
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        icon: const Icon(
+          Icons.credit_card_off_outlined,
+          color: AppColors.danger,
+        ),
+        title: const TrText('Delete card'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _cardLabel(card),
+              style: Theme.of(dialog).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            const TrText(
+              'Remove this card from your payment methods?',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          OutlinedButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const TrText('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: AppColors.onPrimary,
+            ),
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const TrText('Delete'),
+          ),
+        ],
+      ),
     );
-    if (!confirmed || !mounted) return;
+    if (confirmed != true || !mounted) return;
     await _run(() async {
       await widget.api.request(
         '$_tokensPath/${card['tokenId']}',
@@ -761,6 +796,7 @@ class _BillingScreenState extends State<BillingScreen> {
                 ScreenHeader(
                   title: 'Billing & invoices',
                   subtitle: admin.facilityName,
+                  onProfileTap: () => showAccountSheet(context),
                 ),
                 if (_busy) const LinearProgressIndicator(),
                 if (_error case final error?)
@@ -894,8 +930,11 @@ class _BillingScreenState extends State<BillingScreen> {
                   data.details['legalName'] as String? ??
                   'Business billing details',
               subtitle: data.details['ruc'] == null
-                  ? 'Add your legal name, RUC and billing email'
-                  : 'RUC ${data.details['ruc']} · ${data.details['email']}',
+                  ? 'RUC pending registration'
+                  : [
+                      'RUC ${data.details['ruc']}',
+                      if (data.details['email'] case final String email) email,
+                    ].join(' · '),
             ),
             OutlinedButton(
               onPressed: _busy
@@ -1272,7 +1311,7 @@ class _BillingDetailsScreenState extends State<_BillingDetailsScreen> {
         method: 'PUT',
         body: {
           for (final entry in _controllers.entries)
-            entry.key: entry.value.text.trim(),
+            if (entry.key != 'ruc') entry.key: entry.value.text.trim(),
         },
       );
       if (mounted) Navigator.pop(context, true);
@@ -1308,29 +1347,31 @@ class _BillingDetailsScreenState extends State<_BillingDetailsScreen> {
                   padding: const EdgeInsets.only(bottom: 14),
                   child: TextFormField(
                     controller: _controllers[entry.key],
-                    enabled: !_saving,
-                    decoration: InputDecoration(label: TrText(entry.value)),
+                    enabled: !_saving && entry.key != 'ruc',
+                    style: entry.key == 'ruc'
+                        ? const TextStyle(color: AppColors.textSecondary)
+                        : null,
+                    decoration: InputDecoration(
+                      label: TrText(entry.value),
+                      hint: entry.key == 'ruc'
+                          ? const TrText('RUC pending registration')
+                          : null,
+                      suffixIcon: entry.key == 'ruc'
+                          ? const Icon(Icons.lock_outline)
+                          : null,
+                    ),
                     keyboardType: switch (entry.key) {
-                      'ruc' => TextInputType.number,
                       'email' => TextInputType.emailAddress,
                       _ => TextInputType.text,
                     },
-                    inputFormatters: entry.key == 'ruc'
-                        ? [
-                            FilteringTextInputFormatter.digitsOnly,
-                            LengthLimitingTextInputFormatter(11),
-                          ]
-                        : null,
                     validator: (value) {
+                      if (entry.key == 'ruc') return null;
                       final text = value?.trim() ?? '';
-                      if (text.isEmpty) return 'Required';
-                      if (entry.key == 'ruc' && text.length != 11) {
-                        return 'Enter an 11-digit RUC';
-                      }
+                      if (text.isEmpty) return context.tr('Required');
                       if (entry.key == 'email' &&
                           !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
                               .hasMatch(text)) {
-                        return 'Enter a valid email';
+                        return context.tr('Enter a valid email');
                       }
                       return null;
                     },

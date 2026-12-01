@@ -1,5 +1,6 @@
 import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
+import '../../core/theme/app_colors.dart';
 
 import '../../app/app_scope.dart';
 import '../../core/widgets/cards.dart';
@@ -19,6 +20,9 @@ class _ParkingConfigurationScreenState
   final _form = GlobalKey<FormState>();
   final _address = TextEditingController();
   final _district = TextEditingController();
+  final _email = TextEditingController();
+  final _phone = TextEditingController();
+  final _website = TextEditingController();
   final _price = TextEditingController();
   final _minutes = TextEditingController();
   final _ruleText = TextEditingController();
@@ -43,7 +47,16 @@ class _ParkingConfigurationScreenState
 
   @override
   void dispose() {
-    for (final field in [_address, _district, _price, _minutes, _ruleText]) {
+    for (final field in [
+      _address,
+      _district,
+      _email,
+      _phone,
+      _website,
+      _price,
+      _minutes,
+      _ruleText,
+    ]) {
       field.dispose();
     }
     super.dispose();
@@ -60,6 +73,14 @@ class _ParkingConfigurationScreenState
       if (!mounted) return;
       _address.text = configuration.address;
       _district.text = configuration.district;
+      final contact = repository.parkingContact;
+      _email.text = contact['email'] as String? ?? '';
+      _phone.text = contact['phone'] as String? ?? '';
+      final website = (contact['website'] as String? ?? '').trim();
+      // The API also stores website addresses without a scheme.
+      _website.text = website.isEmpty || website.contains('://')
+          ? website
+          : 'https://$website';
       _price.text = configuration.price.toStringAsFixed(2);
       _minutes.text = '${configuration.minutes}';
       setState(() {
@@ -123,8 +144,9 @@ class _ParkingConfigurationScreenState
     });
     try {
       await admin.liveParking!.saveParkingConfiguration(
-        address: _address.text.trim(),
-        district: _district.text.trim(),
+        email: _email.text.trim(),
+        phone: _phone.text.trim(),
+        website: _website.text.trim(),
         opens: _opens,
         closes: _closes,
         price: double.parse(_price.text.trim().replaceAll(',', '.')),
@@ -312,19 +334,64 @@ class _ParkingConfigurationScreenState
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _address,
-                  enabled: !_saving,
-                  decoration: const InputDecoration(label: TrText('Address')),
-                  validator: (value) =>
-                      value!.trim().isEmpty ? 'Enter the address' : null,
+                  enabled: false,
+                  style: const TextStyle(color: AppColors.textSecondary),
+                  decoration: const InputDecoration(
+                    label: TrText('Address'),
+                    suffixIcon: Icon(Icons.lock_outline),
+                  ),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _district,
-                  enabled: !_saving,
-                  decoration: const InputDecoration(label: TrText('District')),
-                  validator: (value) =>
-                      value!.trim().isEmpty ? 'Enter the district' : null,
+                  enabled: false,
+                  style: const TextStyle(color: AppColors.textSecondary),
+                  decoration: const InputDecoration(
+                    label: TrText('District'),
+                    suffixIcon: Icon(Icons.lock_outline),
+                  ),
                 ),
+                const SizedBox(height: 20),
+                TrText(
+                  'Parking contact details',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 12),
+                for (final (label, controller, keyboard) in [
+                  ('Email', _email, TextInputType.emailAddress),
+                  ('Contact phone', _phone, TextInputType.phone),
+                  ('Parking website', _website, TextInputType.url),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: TextFormField(
+                      controller: controller,
+                      enabled: !_saving,
+                      keyboardType: keyboard,
+                      decoration: InputDecoration(label: TrText(label)),
+                      validator: (value) {
+                        final text = value?.trim() ?? '';
+                        if (text.isEmpty) return null;
+                        if (controller == _email &&
+                            !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                                .hasMatch(text)) {
+                          return context.tr('Enter a valid email');
+                        }
+                        if (controller == _website) {
+                          final url = Uri.tryParse(text);
+                          if (url == null ||
+                              url.host.isEmpty ||
+                              url.userInfo.isNotEmpty ||
+                              (url.scheme != 'http' && url.scheme != 'https')) {
+                            return context.tr(
+                              'Website must be an HTTP or HTTPS URL.',
+                            );
+                          }
+                        }
+                        return null;
+                      },
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 Row(
                   children: [

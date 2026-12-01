@@ -81,16 +81,13 @@ class DashboardScreen extends StatelessWidget {
                     onTap: () =>
                         shell?.openMoreSection(const GuestSessionsScreen()),
                   ),
-                  MetricCard(
-                    value: '${admin.activeReservations}',
-                    label: 'Active reservations',
-                    valueColor: AppColors.warning,
-                  ),
-                  MetricCard(
-                    value: '${admin.outstandingBalances}',
-                    label: 'Outstanding balances',
-                  ),
                 ],
+              ),
+              const SizedBox(height: 12),
+              MetricCard(
+                value: '${admin.activeReservations}',
+                label: 'Active reservations',
+                valueColor: AppColors.warning,
               ),
               const SectionTitle('My zone status'),
               SectionCard(

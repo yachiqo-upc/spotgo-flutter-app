@@ -9,7 +9,7 @@ import 'data/remote/spotgo_api.dart';
 void main() {
   const baseUrl = String.fromEnvironment(
     'SPOTGO_API_BASE_URL',
-    defaultValue: kDebugMode ? 'http://10.0.2.2:8080' : '',
+    defaultValue: 'https://spotgo-backend.onrender.com',
   );
   // Google OAuth client ID. Same value as the backend GOOGLE_CLIENT_ID.
   // Leave it empty to hide Google sign-in in this build.

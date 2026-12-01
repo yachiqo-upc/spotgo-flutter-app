@@ -59,12 +59,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Audit history'), findsOneWidget);
 
-    await tester.tap(find.text('Close'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Account'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('terms-profile-link')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('sign-out')));
+    final signOut = find.byKey(const Key('sign-out'));
+    await tester.ensureVisible(signOut);
+    await tester.tap(signOut);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('login-submit')), findsOneWidget);
   });

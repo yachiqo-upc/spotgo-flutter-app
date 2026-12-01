@@ -341,7 +341,6 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
   }
 
   Future<void> _editTypes(
-    Uint8List? image,
     List<FloorPlanSpot> spots,
     Map<String, Set<SpotType>> types,
   ) async {
@@ -362,136 +361,141 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
       }
     }
 
-    final result = await showDialog<Map<String, Set<SpotType>>>(
+    final result = await showModalBottomSheet<Map<String, Set<SpotType>>>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
       builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: const TrText('Edit spots'),
-          content: SizedBox(
-            width: 560,
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TrText(
-                    selected.isEmpty
-                        ? 'Select one or more spots to edit their labels.'
-                        : '${selected.length} spots selected',
-                  ),
-                  const SizedBox(height: 12),
-                  _PlanImage(
-                    image: image,
-                    spots: spots,
-                    types: {...types, ...pending},
-                    selected: selected,
-                    onSelect: (code) => update(() {
-                      if (!selected.remove(code)) selected.add(code);
-                      groupLabels.clear();
-                      groupBaseline
-                        ..clear()
-                        ..addEntries(
-                          selected.map(
-                            (code) => MapEntry(code, labelsFor(code)),
-                          ),
-                        );
-                    }),
-                  ),
-                  const SizedBox(height: 16),
-                  TrText(
-                    'Spot labels',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 4),
-                  TrText(
-                    selected.length > 1
-                        ? 'Labels are added to each selected spot. Choose Standard to clear them all.'
-                        : 'Select Standard to clear the other labels.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final option in SpotType.values)
-                        FilterChip(
-                          label: TrText(_typeName(option)),
-                          showCheckmark: true,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          selected: selected.length > 1
-                              ? groupLabels.contains(option)
-                              : selected.isNotEmpty &&
-                                    (option == SpotType.standard
-                                        ? labelsFor(selected.single).isEmpty
-                                        : labelsFor(selected.single)
-                                              .contains(option)),
-                          onSelected: selected.isEmpty
-                              ? null
-                              : (enabled) => update(() {
-                                  if (selected.length > 1) {
-                                    if (!enabled) {
-                                      groupLabels.remove(option);
-                                    } else {
-                                      if (option == SpotType.standard) {
-                                        groupLabels.clear();
-                                      } else {
-                                        groupLabels.remove(SpotType.standard);
-                                      }
-                                      groupLabels.add(option);
-                                    }
-                                    for (final code in selected) {
-                                      savePending(
-                                        code,
-                                        groupLabels.contains(SpotType.standard)
-                                            ? <SpotType>{}
-                                            : {
-                                                ...groupBaseline[code]!,
-                                                ...groupLabels,
-                                              },
-                                      );
-                                    }
-                                  } else {
-                                    final code = selected.single;
-                                    final labels = labelsFor(code);
-                                    if (option == SpotType.standard) {
-                                      labels.clear();
-                                    } else if (enabled) {
-                                      labels.add(option);
-                                    } else {
-                                      labels.remove(option);
-                                    }
-                                    savePending(code, labels);
-                                  }
-                                }),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            Row(
+        builder: (context, update) => SafeArea(
+          key: const Key('spot-label-editor'),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                OutlinedButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const TrText('Cancel'),
+                TrText(
+                  'Edit spots',
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: pending.isEmpty
-                        ? null
-                        : () => Navigator.pop(context, pending),
-                    child: TrText(draft ? 'Apply labels' : 'Save changes'),
-                  ),
+                const SizedBox(height: 8),
+                TrText(
+                  selected.isEmpty
+                      ? 'Select one or more spots to edit their labels.'
+                      : '${selected.length} spots selected',
+                ),
+                const SizedBox(height: 12),
+                _PlanImage(
+                  image: null,
+                  spots: spots,
+                  types: {...types, ...pending},
+                  selected: selected,
+                  onSelect: (code) => update(() {
+                    if (!selected.remove(code)) selected.add(code);
+                    groupLabels.clear();
+                    groupBaseline
+                      ..clear()
+                      ..addEntries(
+                        selected.map((code) => MapEntry(code, labelsFor(code))),
+                      );
+                  }),
+                ),
+                const SizedBox(height: 16),
+                TrText(
+                  'Spot labels',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 4),
+                TrText(
+                  selected.length > 1
+                      ? 'Labels are added to each selected spot. Choose Standard to clear them all.'
+                      : 'Select Standard to clear the other labels.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final option in SpotType.values)
+                      FilterChip(
+                        label: TrText(_typeName(option)),
+                        showCheckmark: true,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        selected: selected.length > 1
+                            ? groupLabels.contains(option)
+                            : selected.isNotEmpty &&
+                                  (option == SpotType.standard
+                                      ? labelsFor(selected.single).isEmpty
+                                      : labelsFor(selected.single)
+                                            .contains(option)),
+                        onSelected: selected.isEmpty
+                            ? null
+                            : (enabled) => update(() {
+                                if (selected.length > 1) {
+                                  if (!enabled) {
+                                    groupLabels.remove(option);
+                                  } else {
+                                    if (option == SpotType.standard) {
+                                      groupLabels.clear();
+                                    } else {
+                                      groupLabels.remove(SpotType.standard);
+                                    }
+                                    groupLabels.add(option);
+                                  }
+                                  for (final code in selected) {
+                                    savePending(
+                                      code,
+                                      groupLabels.contains(SpotType.standard)
+                                          ? <SpotType>{}
+                                          : {
+                                              ...groupBaseline[code]!,
+                                              ...groupLabels,
+                                            },
+                                    );
+                                  }
+                                } else {
+                                  final code = selected.single;
+                                  final labels = labelsFor(code);
+                                  if (option == SpotType.standard) {
+                                    labels.clear();
+                                  } else if (enabled) {
+                                    labels.add(option);
+                                  } else {
+                                    labels.remove(option);
+                                  }
+                                  savePending(code, labels);
+                                }
+                              }),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: const TrText('Cancel'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: pending.isEmpty
+                            ? null
+                            : () => Navigator.pop(context, pending),
+                        child: TrText(draft ? 'Apply labels' : 'Save changes'),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -516,7 +520,7 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: TrText('Spot types saved')));
     } on ParkingRuleException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      await _showSaveError('Could not save spot labels', error.message);
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Could not save the spot types. Try again.');
@@ -656,11 +660,7 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
                   OutlinedButton(
                     onPressed: _busy
                         ? null
-                        : () => _editTypes(
-                            selected ?? current?.image,
-                            shownSpots,
-                            shownTypes,
-                          ),
+                        : () => _editTypes(shownSpots, shownTypes),
                     child: const TrText('Edit spots'),
                   ),
                 ] else

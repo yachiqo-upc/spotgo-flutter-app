@@ -148,10 +148,9 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
     );
     if (confirmed != true || !mounted) return;
     try {
-      await admin.liveParking!.removeStaffAssignment(assignment.id);
+      await admin.releaseEmployeeSpot(assignment);
       if (!mounted) return;
       setState(() => _assignments = admin.liveParking!.staffAssignments());
-      await admin.refreshAfterChange();
     } on ParkingRuleException catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)

@@ -183,6 +183,7 @@ class ParkingSpot {
     DateTime? lastReadingAt,
     String? guestSessionId,
     bool clearGuestSession = false,
+    List<EmployeeAssignment>? employeeAssignments,
   }) {
     return ParkingSpot(
       id: id,
@@ -194,7 +195,7 @@ class ParkingSpot {
       hasCover: hasCover,
       isAccessible: isAccessible,
       unavailableReason: unavailableReason,
-      employeeAssignments: employeeAssignments,
+      employeeAssignments: employeeAssignments ?? this.employeeAssignments,
       occupancy: occupancy ?? this.occupancy,
       reservation: reservation ?? this.reservation,
       reservationCode: reservationCode,

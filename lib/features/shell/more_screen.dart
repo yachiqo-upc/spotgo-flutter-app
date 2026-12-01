@@ -53,7 +53,18 @@ class MoreScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TrText('More', style: theme.textTheme.headlineSmall),
+            Row(
+              children: [
+                Expanded(
+                  child: TrText('More', style: theme.textTheme.headlineSmall),
+                ),
+                IconButton.filledTonal(
+                  tooltip: context.tr('Close'),
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
             TrText(facilityName, style: theme.textTheme.bodySmall),
             const SizedBox(height: 14),
@@ -73,10 +84,6 @@ class MoreScreen extends StatelessWidget {
                   child: TrText(title),
                 ),
               ),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const TrText('Close'),
-            ),
           ],
         ),
       ),

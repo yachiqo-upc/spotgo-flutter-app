@@ -241,22 +241,54 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
-        title: const TrText('Delete parking zone?'),
-        content: const TrText(
-          'The zone will be removed from the list. All spots must be available and any active bookings, assignments or issues must be cleared first.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog),
-            child: const TrText('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: AppColors.onPrimary,
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.danger.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.delete_outline, color: AppColors.danger),
             ),
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const TrText('Delete zone'),
+            const SizedBox(width: 12),
+            const Expanded(child: TrText('Delete parking zone?')),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _original?.name ?? '',
+              style: Theme.of(dialog).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            const TrText(
+              'The zone will be removed from the list and its history will be kept.',
+            ),
+          ],
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+        actions: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.danger,
+                  foregroundColor: AppColors.onPrimary,
+                ),
+                onPressed: () => Navigator.pop(dialog, true),
+                icon: const Icon(Icons.delete_outline),
+                label: const TrText('Delete zone'),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: () => Navigator.pop(dialog),
+                child: const TrText('Cancel'),
+              ),
+            ],
           ),
         ],
       ),
@@ -599,15 +631,34 @@ class _ZoneFormScreenState extends State<ZoneFormScreen> {
                         : TrText(_isEdit ? 'Save changes' : 'Create zone'),
                   ),
                   if (_isEdit && admin.liveParking != null) ...[
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.danger,
-                        side: const BorderSide(color: AppColors.danger),
+                    const SizedBox(height: 24),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            TrText(
+                              'Remove from parking zones',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            TrText(
+                              'All spots must be available to delete this zone.',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.danger,
+                              ),
+                              onPressed: _saving ? null : _deleteZone,
+                              icon: const Icon(Icons.delete_outline),
+                              label: const TrText('Delete zone'),
+                            ),
+                          ],
+                        ),
                       ),
-                      onPressed: _saving ? null : _deleteZone,
-                      icon: const Icon(Icons.delete_outline),
-                      label: const TrText('Delete zone'),
                     ),
                   ],
                 ],
