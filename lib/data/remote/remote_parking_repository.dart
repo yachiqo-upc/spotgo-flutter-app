@@ -464,7 +464,10 @@ class RemoteParkingRepository implements ParkingRepository {
   /// exceeded times with the `OVERSTAYED` reservation status and the
   /// missed reservations with `NO_SHOW`.
   @override
-  Future<OccupancyReport> fetchOccupancyReport(ReportRange range) async {
+  Future<OccupancyReport> fetchOccupancyReport(
+    ReportRange range, {
+    String? zoneId,
+  }) async {
     final tenantQuery = {'tenantId': _tenant['tenantId'] as String};
     final groups = await Future.wait([
       api.list('/capacity-snapshots', tenantQuery),
@@ -484,19 +487,23 @@ class RemoteParkingRepository implements ParkingRepository {
       final percentage = row['percentage'];
       final observed = localDate(row['observedAt']);
       if (!inRange(observed) || percentage is! num) continue;
-      final zoneId = row['zoneId'];
+      final sampleZone = row['zoneId'];
+      if (zoneId != null && sampleZone != zoneId) continue;
       samples.add(
         OccupancySample(
           occupancy: percentage.toDouble() / 100,
           at: observed!,
-          zoneId: zoneId is String ? zoneId : null,
+          zoneId: sampleZone is String ? sampleZone : null,
         ),
       );
     }
 
     var completed = 0;
     for (final row in groups[1]) {
-      if (row['status'] != 'CLOSED') continue;
+      if (row['status'] != 'CLOSED' ||
+          (zoneId != null && row['zoneId'] != zoneId)) {
+        continue;
+      }
       final closedAt = localDate(row['exitAt']) ?? localDate(row['entryAt']);
       if (inRange(closedAt)) completed++;
     }
@@ -506,7 +513,8 @@ class RemoteParkingRepository implements ParkingRepository {
     for (final row in groups[2]) {
       final status = row['status'];
       if (status != 'NO_SHOW' && status != 'OVERSTAYED') continue;
-      if (!inRange(localDate(row['startAt']))) continue;
+      if (zoneId != null && row['zoneId'] != zoneId) continue;
+      if (!inRange(localDate(row['updatedAt'] ?? row['startAt']))) continue;
       if (status == 'NO_SHOW') {
         noShows++;
       } else {
@@ -517,6 +525,8 @@ class RemoteParkingRepository implements ParkingRepository {
     var incidents = 0;
     for (final alerts in [groups[3], groups[4]]) {
       for (final row in alerts) {
+        final alertZone = row['zoneId'] ?? _spots[row['spotId']]?.zoneId;
+        if (zoneId != null && alertZone != zoneId) continue;
         if (inRange(localDate(row['createdAt']))) incidents++;
       }
     }

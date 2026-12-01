@@ -275,6 +275,11 @@ const spanishMessages = <String, String>{
   "Spot problem": "Problema de plaza",
   "Spot maintenance": "Mantenimiento de plaza",
   "Sensor offline": "Sensor sin conexión",
+  "All zones": "Todas las zonas",
+  "Last updated": "Última actualización",
+  "Live update failed. Showing the last data received.":
+      "No se pudo actualizar. Se muestran los últimos datos recibidos.",
+  "Could not load the parking data. Check the connection and retry.": "No se pudieron cargar los datos del estacionamiento. Revisa la conexión e inténtalo de nuevo.",
   "Unauthorized occupancy": "Ocupación no autorizada",
   "Reservation conflict": "Conflicto de reserva",
   "High occupancy": "Ocupación alta",

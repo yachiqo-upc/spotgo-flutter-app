@@ -38,10 +38,7 @@ void main() {
   final api = SpotGoApi(uri);
   runApp(
     SpotGoAdminApp(
-      authRepository: RemoteAuthRepository(
-        api,
-        googleClientId: googleClientId,
-      ),
+      authRepository: RemoteAuthRepository(api, googleClientId: googleClientId),
       parkingRepository: RemoteParkingRepository(api),
       billingApi: api,
       googleClientId: googleClientId,

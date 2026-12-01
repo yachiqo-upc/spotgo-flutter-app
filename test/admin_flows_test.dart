@@ -74,7 +74,50 @@ Future<void> _selectTab(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+class _InterruptibleParkingRepository extends MockParkingRepository {
+  _InterruptibleParkingRepository() : super(latency: Duration.zero);
+
+  bool online = true;
+
+  @override
+  Future<ParkingSnapshot> fetchSnapshot() async {
+    if (!online) throw StateError('Offline');
+    return super.fetchSnapshot();
+  }
+}
+
 void main() {
+  testWidgets('retains operational data and retries on another tab', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final repository = _InterruptibleParkingRepository();
+    await tester.pumpWidget(
+      SpotGoAdminApp(
+        authRepository: MockAuthRepository(latency: Duration.zero),
+        parkingRepository: repository,
+        liveRefreshInterval: const Duration(seconds: 5),
+      ),
+    );
+    await _signIn(tester);
+    await _selectTab(tester, 'Billing');
+    repository.online = false;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Last updated'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+
+    repository.online = true;
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Last updated'), findsNothing);
+    await _selectTab(tester, 'Dashboard');
+    expect(find.byKey(const Key('metric-occupancy')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('published floor plan opens the editor and saves spot labels', (
     tester,
   ) async {

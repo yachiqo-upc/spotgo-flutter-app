@@ -71,23 +71,25 @@ Parking Admin connects to the SpotGo REST API. The backend handles access
 tokens, tenant permissions and PostgreSQL. The normal app starts with REST
 repositories. The in-memory repositories are available to widget tests.
 
-With Spring Boot running locally on port 8080, run the app in debug on an
-Android emulator. The default debug URL is `http://10.0.2.2:8080`, which points
-to the development machine. Android Studio's Run button uses this default.
-If your local database has the backend demo data, sign in with
-`ana.admin@example.com` and the password from the local backend seeder.
+Debug and release builds use `https://spotgo-backend.onrender.com` by default.
+For Spring Boot running locally on port 8080, an Android emulator can use
+`--dart-define=SPOTGO_API_BASE_URL=http://10.0.2.2:8080`. If the local database
+contains demo accounts, use the Parking Admin credentials from the backend seeder.
 
 To choose a different backend in Android Studio, put
 `--dart-define=SPOTGO_API_BASE_URL=https://your-backend.onrender.com` in the
-Flutter run configuration's additional run arguments. For a production APK,
-supply your deployed backend's HTTPS URL at build time.
+Flutter run configuration's additional run arguments. For Firebase App
+Distribution, register the existing Android package
+`com.yachiqo.spotgo_flutter` and upload
+`build/app/outputs/flutter-apk/app-release.apk`. The build uses the local
+debug key for internal distribution.
 
 ~~~bash
 flutter pub get
 flutter analyze
 flutter test
 flutter run
-flutter build apk --dart-define=SPOTGO_API_BASE_URL=http://10.0.2.2:8080
+flutter build apk --release
 ~~~
 
 ## Google sign-in configuration
@@ -107,7 +109,7 @@ to enable it later.
 One-time Google Cloud setup:
 
 1. Create an OAuth client of type **Web application** and copy its client ID.
-2. Register the Android application (`com.example.spotgo_mobile_app`) with its
+2. Register the Android application (`com.yachiqo.spotgo_flutter`) with its
    SHA-1, including the SHA-1 of your debug keystore:
    `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`.
 3. Put the web client ID in the backend `GOOGLE_CLIENT_ID` and in the Flutter
@@ -171,10 +173,10 @@ For a local database Spring reads `application.properties`. A deployed Spring
 service with the `production` profile reads `application-production.properties`
 and the environment variables of that deployment.
 
-## Pending for the complete module
+## Resuming operations
 
-- Parking infrastructure, digital map and floor plan
-  upload (24, 25, 36), zone assignments and driver profiles (31), zone
-  occupancy detail (32), B2B billing (26, 41).
-- Persistent sign-in across app restarts.
-- Real-time sensor events (MQTT/HTTP) and push notifications.
+The authenticated shell retains its last operational snapshot in memory and
+shows the last update time when a refresh fails. Periodic refresh resumes as
+soon as the app returns to the foreground. The report supports period and
+zone filters. A fresh launch requires sign-in, and the live occupancy view
+uses REST polling.

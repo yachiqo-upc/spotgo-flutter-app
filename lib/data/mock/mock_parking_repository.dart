@@ -70,7 +70,10 @@ class MockParkingRepository implements ParkingRepository {
   /// every refresh. No-shows are the one counter the sample data has no
   /// reservations for, so it follows a fixed schedule per period.
   @override
-  Future<OccupancyReport> fetchOccupancyReport(ReportRange range) async {
+  Future<OccupancyReport> fetchOccupancyReport(
+    ReportRange range, {
+    String? zoneId,
+  }) async {
     await _delay();
     final now = _clock();
     final (start, end) = range.interval(now);
@@ -79,6 +82,7 @@ class MockParkingRepository implements ParkingRepository {
     var completed = 0;
     var overstays = 0;
     for (final session in _sessions) {
+      if (zoneId != null && session.zoneId != zoneId) continue;
       final closedAt = session.exitAt ?? session.entryAt;
       if (!inRange(closedAt)) continue;
       if (session.isClosed) completed++;
@@ -92,18 +96,29 @@ class MockParkingRepository implements ParkingRepository {
       if (exceeded) overstays++;
     }
 
-    final incidents = _alerts.where((alert) => inRange(alert.detectedAt)).length;
+    final incidents = _alerts
+        .where(
+          (alert) =>
+              (zoneId == null || alert.zoneId == zoneId) &&
+              inRange(alert.detectedAt),
+        )
+        .length;
 
     return OccupancyReport.from(
       range: range,
       now: now,
-      samples: _demoSamples(range, now),
+      samples: _demoSamples(
+        range,
+        now,
+      ).where((sample) => zoneId == null || sample.zoneId == zoneId),
       completedGuestSessions: completed,
-      noShows: switch (range) {
-        ReportRange.today => 2,
-        ReportRange.last7Days => 9,
-        ReportRange.last30Days => 37,
-      },
+      noShows: zoneId != null
+          ? 0
+          : switch (range) {
+              ReportRange.today => 2,
+              ReportRange.last7Days => 9,
+              ReportRange.last30Days => 37,
+            },
       overstays: overstays,
       incidents: incidents,
     );
@@ -111,8 +126,30 @@ class MockParkingRepository implements ParkingRepository {
 
   /// Stable demo occupancy curve, peak at 16:00 as in the mockup.
   static const _occupancyCurve = <double>[
-    0.16, 0.12, 0.10, 0.10, 0.11, 0.15, 0.24, 0.38, 0.52, 0.66, 0.78, 0.84,
-    0.87, 0.85, 0.88, 0.90, 0.91, 0.86, 0.79, 0.70, 0.58, 0.46, 0.34, 0.22,
+    0.16,
+    0.12,
+    0.10,
+    0.10,
+    0.11,
+    0.15,
+    0.24,
+    0.38,
+    0.52,
+    0.66,
+    0.78,
+    0.84,
+    0.87,
+    0.85,
+    0.88,
+    0.90,
+    0.91,
+    0.86,
+    0.79,
+    0.70,
+    0.58,
+    0.46,
+    0.34,
+    0.22,
   ];
 
   /// One sample per hour of the period: every past day in full and today up

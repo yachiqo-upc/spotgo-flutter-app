@@ -37,6 +37,8 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
   bool _loading = true;
   String? _error;
   ReportRange _range = ReportRange.today;
+  String _zoneId = '';
+  int _requestId = 0;
   OccupancyReport? _report;
   bool _exporting = false;
 
@@ -50,19 +52,24 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
   }
 
   Future<void> _load(ReportRange range) async {
+    final requestId = ++_requestId;
+    final zoneId = _zoneId;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final report = await _repository.fetchOccupancyReport(range);
-      if (!mounted) return;
+      final report = await _repository.fetchOccupancyReport(
+        range,
+        zoneId: zoneId.isEmpty ? null : zoneId,
+      );
+      if (!mounted || requestId != _requestId) return;
       setState(() {
         _report = report;
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestId != _requestId) return;
       setState(() {
         _error = 'Could not load the occupancy report.';
         _loading = false;
@@ -77,6 +84,15 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
       _report = null;
     });
     _load(range);
+  }
+
+  void _selectZone(String? zoneId) {
+    if (zoneId == null || zoneId == _zoneId) return;
+    setState(() {
+      _zoneId = zoneId;
+      _report = null;
+    });
+    _load(_range);
   }
 
   String get _subtitle => switch (_range) {
@@ -137,6 +153,8 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
   /// Exported sections of the report as plain PDF widgets.
   List<pw.Widget> _pdfContent(OccupancyReport report, AdminController admin) {
     final window = '${_stamp(report.start)} – ${_stamp(report.end)}';
+    final selectedZone =
+        admin.zoneById(_zoneId)?.name ?? context.tr('All zones');
     final zoneNames = {for (final zone in admin.zones) zone.id: zone.name};
     final spotsByZone = <String, List<ParkingSpot>>{};
     for (final spot in admin.spots) {
@@ -167,8 +185,9 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
       ),
       pw.Text(
         '${context.tr('Period')}: ${context.tr(report.range.label)} · $window',
-        style: cellStyle,
+        style: const pw.TextStyle(fontSize: 10),
       ),
+      pw.Text('${context.tr('Zone')}: $selectedZone', style: cellStyle),
       pw.Text(
         '${context.tr('Generated at')} ${_stamp(DateTime.now())}',
         style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
@@ -306,6 +325,20 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
             ),
             const SizedBox(height: 12),
             _RangeSelector(selected: _range, onSelected: _select),
+            const SizedBox(height: 12),
+            DropdownButton<String>(
+              value: _zoneId,
+              isExpanded: true,
+              items: [
+                const DropdownMenuItem(value: '', child: TrText('All zones')),
+                for (final zone in AdminScope.of(context).zones)
+                  DropdownMenuItem(value: zone.id, child: Text(zone.name)),
+                if (_zoneId.isNotEmpty &&
+                    AdminScope.of(context).zoneById(_zoneId) == null)
+                  DropdownMenuItem(value: _zoneId, child: Text(_zoneId)),
+              ],
+              onChanged: _selectZone,
+            ),
             const SizedBox(height: 16),
             if (report == null)
               _statusView()

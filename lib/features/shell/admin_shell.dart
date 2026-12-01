@@ -1,4 +1,5 @@
 import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../app/app_scope.dart';
 import '../../core/widgets/state_views.dart';
+import '../../core/utils/formatters.dart';
 import '../../data/models/admin_account.dart';
 import '../../data/repositories/parking_repository.dart';
 import '../../state/admin_controller.dart';
@@ -44,7 +46,8 @@ class AdminShell extends StatefulWidget {
   State<AdminShell> createState() => AdminShellState();
 }
 
-class AdminShellState extends State<AdminShell> {
+class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
+  static const _navigation = MethodChannel('spotgo/admin-navigation');
   late final AdminController _controller;
   Timer? _liveTimer;
   AdminTab _tab = AdminTab.dashboard;
@@ -126,13 +129,22 @@ class AdminShellState extends State<AdminShell> {
     } else if (_tab != AdminTab.dashboard) {
       setState(() => _tab = AdminTab.dashboard);
     } else {
-      SystemNavigator.pop();
+      unawaited(_backgroundApp());
+    }
+  }
+
+  Future<void> _backgroundApp() async {
+    try {
+      await _navigation.invokeMethod<void>('background');
+    } on MissingPluginException {
+      await SystemNavigator.pop();
     }
   }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _controller = AdminController(
       repository: widget.repository,
       account: widget.account,
@@ -141,18 +153,24 @@ class AdminShellState extends State<AdminShell> {
     final interval = widget.liveRefreshInterval;
     if (interval != null) {
       _liveTimer = Timer.periodic(interval, (_) {
-        if (_tab != AdminTab.more &&
-            _tab != AdminTab.billing &&
-            _controller.hasData &&
-            !_controller.loading) {
-          _controller.refresh();
+        final state = WidgetsBinding.instance.lifecycleState;
+        if (state == null || state == AppLifecycleState.resumed) {
+          unawaited(_controller.refresh());
         }
       });
     }
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _liveTimer != null) {
+      unawaited(_controller.refresh());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _liveTimer?.cancel();
     _controller.dispose();
     super.dispose();
@@ -200,9 +218,30 @@ class AdminShellState extends State<AdminShell> {
                   }
                   return const LoadingView(message: 'Loading parking data...');
                 }
-                return IndexedStack(
-                  index: _tab.index,
-                  children: [for (final tab in AdminTab.values) _tabBody(tab)],
+                return Column(
+                  children: [
+                    if (_controller.error case final message?)
+                      Semantics(
+                        liveRegion: true,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                          child: Text(
+                            '${context.tr(message)} '
+                            '${context.tr('Last updated')} · '
+                            '${Formatters.dayAndTime(_controller.snapshot!.updatedAt, _controller.now)}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ),
+                      ),
+                    Expanded(
+                      child: IndexedStack(
+                        index: _tab.index,
+                        children: [
+                          for (final tab in AdminTab.values) _tabBody(tab),
+                        ],
+                      ),
+                    ),
+                  ],
                 );
               },
             ),

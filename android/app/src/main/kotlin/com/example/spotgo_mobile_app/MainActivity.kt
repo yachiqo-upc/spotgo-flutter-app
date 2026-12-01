@@ -17,6 +17,13 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "spotgo/admin-navigation")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "background") {
+                    moveTaskToBack(true)
+                    result.success(null)
+                } else result.notImplemented()
+            }
         val settings = getSharedPreferences("spotgo_admin_preferences", MODE_PRIVATE)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "spotgo/admin-preferences")
             .setMethodCallHandler { call, result ->
