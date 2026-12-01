@@ -36,6 +36,35 @@ void main() {
     expect(find.byKey(const Key('terms-login-link')), findsOneWidget);
   });
 
+  testWidgets('accepts an existing account setup code without requesting one', (
+    tester,
+  ) async {
+    await tester.pumpWidget(buildApp());
+    final setup = find.byKey(const Key('login-setup-code'));
+    await tester.ensureVisible(setup);
+    await tester.tap(setup);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).first, 'admin@spotgo.pe');
+    await tester.enterText(find.byKey(const Key('reset-code')), '123456');
+    await tester.enterText(
+      find.byKey(const Key('reset-password')),
+      'NewSpotGo2026!',
+    );
+    final confirm = find.byKey(const Key('reset-confirm'));
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+
+    final loginEmail = tester.widget<TextFormField>(
+      find.byKey(const Key('login-email')),
+    );
+    expect(loginEmail.controller?.text, 'admin@spotgo.pe');
+    expect(find.byKey(const Key('reset-code')), findsNothing);
+    await signIn(tester, password: 'NewSpotGo2026!');
+    expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
   testWidgets('rejects invalid credentials', (tester) async {
     await tester.pumpWidget(buildApp());
     await signIn(tester, password: 'wrong-password');

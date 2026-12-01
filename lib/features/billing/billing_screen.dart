@@ -138,7 +138,31 @@ class _BillingScreenState extends State<BillingScreen> {
             )
             .toList()
           ..sort((a, b) => '${b['createdAt']}'.compareTo('${a['createdAt']}'));
-    return _BillingData(quote, subscriptions, tokens, payments, details);
+    final tenant = api.tenant ?? const {};
+    final contact = tenant['contactData'];
+    final rules = tenant['rules'];
+    final effectiveDetails = <String, dynamic>{
+      'legalName': tenant['name'],
+      'ruc': tenant['ruc'],
+      'address': tenant['address'],
+      if (contact is Map) ...{
+        'email': contact['email'],
+        'phone': contact['phone'],
+        'website': contact['website'],
+      },
+      if (rules is Map) 'district': rules['district'],
+      if (rules is Map) 'city': rules['city'],
+      for (final entry in details.entries)
+        if (entry.value != null && '${entry.value}'.trim().isNotEmpty)
+          entry.key: entry.value,
+    };
+    return _BillingData(
+      quote,
+      subscriptions,
+      tokens,
+      payments,
+      effectiveDetails,
+    );
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -864,6 +888,15 @@ class _BillingScreenState extends State<BillingScreen> {
                   '${data.quote['parking_spot_count']} registered spots · ${current == null ? 'No active membership' : _membershipStatus(current)}',
               trailingWidget: TrText('${_money(data.quote['price'])} / month'),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Text(
+                '${context.tr('Base monthly fee')} ${_money(data.quote['app_usage_price'] ?? 30)} '
+                '+ ${_money(data.quote['price_per_iot_device'] ?? 1)} '
+                '${context.tr('per registered spot across all floors')}.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
             if (current?['periodEndAt'] case final end?)
               InfoRow(
                 title: 'Current period ends',
@@ -881,6 +914,7 @@ class _BillingScreenState extends State<BillingScreen> {
           'Payment methods',
           style: Theme.of(context).textTheme.titleMedium,
         ),
+        const SizedBox(height: 8),
         SectionCard(
           children: [
             if (cards.isEmpty) const InfoRow(title: 'No payment methods'),
@@ -923,6 +957,7 @@ class _BillingScreenState extends State<BillingScreen> {
           'Billing information',
           style: Theme.of(context).textTheme.titleMedium,
         ),
+        const SizedBox(height: 8),
         SectionCard(
           children: [
             InfoRow(
@@ -936,6 +971,16 @@ class _BillingScreenState extends State<BillingScreen> {
                       if (data.details['email'] case final String email) email,
                     ].join(' · '),
             ),
+            for (final (key, label) in [
+              ('address', 'Fiscal address'),
+              ('district', 'District'),
+              ('city', 'City'),
+              ('phone', 'Contact phone'),
+              ('website', 'Parking website'),
+            ])
+              if (data.details[key] case final String value)
+                InfoRow(title: label, subtitle: value),
+            const SizedBox(height: 8),
             OutlinedButton(
               onPressed: _busy
                   ? null
@@ -958,6 +1003,7 @@ class _BillingScreenState extends State<BillingScreen> {
           'Payments & invoices',
           style: Theme.of(context).textTheme.titleMedium,
         ),
+        const SizedBox(height: 8),
         SectionCard(
           children: [
             if (data.payments.isEmpty)

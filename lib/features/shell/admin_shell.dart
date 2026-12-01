@@ -50,6 +50,8 @@ class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
   static const _navigation = MethodChannel('spotgo/admin-navigation');
   late final AdminController _controller;
   Timer? _liveTimer;
+  bool _billingOpened = false;
+  bool _showingStaleNotice = false;
   AdminTab _tab = AdminTab.dashboard;
   AdminTab _returnTab = AdminTab.dashboard;
 
@@ -62,7 +64,10 @@ class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
       unawaited(_showMore());
       return;
     }
-    setState(() => _tab = tab);
+    setState(() {
+      _tab = tab;
+      if (tab == AdminTab.billing) _billingOpened = true;
+    });
   }
 
   /// Sections of the More tab keep the bottom navigation, as in the mockups.
@@ -149,6 +154,7 @@ class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
       repository: widget.repository,
       account: widget.account,
     );
+    _controller.addListener(_onSnapshotChanged);
     _controller.load();
     final interval = widget.liveRefreshInterval;
     if (interval != null) {
@@ -168,10 +174,37 @@ class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
     }
   }
 
+  void _onSnapshotChanged() {
+    final message = _controller.error;
+    if (!_controller.hasData || message == null) {
+      if (_showingStaleNotice) {
+        _showingStaleNotice = false;
+        ScaffoldMessenger.maybeOf(context)?.hideCurrentSnackBar();
+      }
+      return;
+    }
+    if (_showingStaleNotice) return;
+    _showingStaleNotice = true;
+    final updatedAt = _controller.snapshot!.updatedAt;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_showingStaleNotice) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            '${context.tr(message)} ${context.tr('Last updated')} · '
+            '${Formatters.dayAndTime(updatedAt, _controller.now)}',
+          ),
+        ),
+      );
+    });
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _liveTimer?.cancel();
+    _controller.removeListener(_onSnapshotChanged);
     _controller.dispose();
     super.dispose();
   }
@@ -181,7 +214,7 @@ class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
     AdminTab.occupancy => const OccupancyScreen(),
     AdminTab.alerts => const AlertsScreen(),
     AdminTab.billing =>
-      _tab != AdminTab.billing
+      !_billingOpened
           ? const SizedBox.shrink()
           : switch (AppScope.of(context).billingApi) {
               final api? => BillingScreen(api: api),
@@ -218,30 +251,9 @@ class AdminShellState extends State<AdminShell> with WidgetsBindingObserver {
                   }
                   return const LoadingView(message: 'Loading parking data...');
                 }
-                return Column(
-                  children: [
-                    if (_controller.error case final message?)
-                      Semantics(
-                        liveRegion: true,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                          child: Text(
-                            '${context.tr(message)} '
-                            '${context.tr('Last updated')} · '
-                            '${Formatters.dayAndTime(_controller.snapshot!.updatedAt, _controller.now)}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                      ),
-                    Expanded(
-                      child: IndexedStack(
-                        index: _tab.index,
-                        children: [
-                          for (final tab in AdminTab.values) _tabBody(tab),
-                        ],
-                      ),
-                    ),
-                  ],
+                return IndexedStack(
+                  index: _tab.index,
+                  children: [for (final tab in AdminTab.values) _tabBody(tab)],
                 );
               },
             ),

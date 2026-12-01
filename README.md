@@ -138,20 +138,19 @@ flutter run --dart-define=GOOGLE_CLIENT_ID=1234567890-abc.apps.googleusercontent
   --dart-define=SPOTGO_API_BASE_URL=http://10.0.2.2:8080
 ~~~
 
-## Password recovery (Resend)
+## Account activation and password recovery
 
-`Forgot password?` on the sign-in screen opens a two step dialog that talks to
-the backend only; the Resend API key never reaches the app (it would be
-readable inside the APK).
+**Use a setup or password reset code** on the sign-in screen opens the password
+form. A Parking Admin invited from the web can enter the code received by email
+and set a password without requesting another code. **Request a new code** uses
+the same form's email and shows a neutral confirmation for any valid address.
+Credentials and code handling stay with the backend.
 
-1. **Send code** → `POST /authentication/password-reset/request` with the
-   account email. The backend answers `204` for known *and* unknown addresses,
-   so the dialog always shows the same neutral message and never reveals
-   whether an account exists. The code is delivered by email, expires in
-   15 minutes and allows 5 attempts.
-2. **Update password** → `POST /authentication/password-reset/confirm` with
-   `{email, code, newPassword}`. On success every open session of the account
-   is revoked and the dialog closes with a confirmation snackbar.
+- `POST /authentication/password-reset/request` accepts the account email and
+  returns `204 No Content`. Recovery codes expire in 15 minutes and allow 5 attempts.
+- `POST /authentication/password-reset/confirm` accepts
+  `{email, code, newPassword}`. On success the app returns to sign-in with the
+  account email filled in.
 
 Backend configuration (env vars, or `application-*.properties`):
 

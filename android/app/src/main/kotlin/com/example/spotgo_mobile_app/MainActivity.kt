@@ -1,7 +1,6 @@
 package com.example.spotgo_mobile_app
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
@@ -17,6 +16,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        registerCatalogCache(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "spotgo/admin-navigation")
             .setMethodCallHandler { call, result ->
                 if (call.method == "background") {
@@ -39,46 +39,28 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        val floorPlanPreferences = getSharedPreferences("spotgo_floor_plan", MODE_PRIVATE)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "spotgo/floor-plan")
             .setMethodCallHandler { call, result ->
-                when {
-                    call.method != "chooseImage" -> result.notImplemented()
-                    pendingPlanPicker != null -> result.error("BUSY", "The file picker is already open.", null)
-                    else -> {
-                        pendingPlanPicker = result
-                        confirmPlanAccess(call.argument<String>("source") == "photos")
+                when (call.method) {
+                    "hasConsent" -> result.success(floorPlanPreferences.getBoolean("picker_consent", false))
+                    "saveConsent" -> {
+                        floorPlanPreferences.edit().putBoolean("picker_consent", true).apply()
+                        result.success(null)
                     }
+                    "chooseImage" -> {
+                        when {
+                            pendingPlanPicker != null -> result.error("BUSY", "The file picker is already open.", null)
+                            !floorPlanPreferences.getBoolean("picker_consent", false) -> result.error("CONSENT_REQUIRED", "Confirm file picker access first.", null)
+                            else -> {
+                                pendingPlanPicker = result
+                                launchPlanPicker(call.argument<String>("source") == "photos")
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
                 }
             }
-    }
-
-    private fun confirmPlanAccess(photos: Boolean) {
-        val preferences = getSharedPreferences("spotgo_floor_plan", MODE_PRIVATE)
-        if (preferences.getBoolean("picker_consent", false)) {
-            launchPlanPicker(photos)
-            return
-        }
-        val spanish = getSharedPreferences("spotgo_admin_preferences", MODE_PRIVATE)
-            .getString("language", null) == "es-419"
-        AlertDialog.Builder(this)
-            .setTitle(if (spanish) "¿Permitir que SpotGo abra un croquis?" else "Allow SpotGo to open a floor plan?")
-            .setMessage(
-                if (spanish) "Android permite que SpotGo lea solo la foto o el archivo que elijas para este croquis."
-                else "Android lets SpotGo read only the photo or file you choose for this floor plan."
-            )
-            .setNegativeButton(if (spanish) "Ahora no" else "Not now") { _, _ -> cancelPlanPicker() }
-            .setPositiveButton(if (spanish) "Permitir" else "Allow") { _, _ ->
-                preferences.edit().putBoolean("picker_consent", true).apply()
-                launchPlanPicker(photos)
-            }
-            .setOnCancelListener { cancelPlanPicker() }
-            .show()
-    }
-
-    private fun cancelPlanPicker() {
-        val result = pendingPlanPicker
-        pendingPlanPicker = null
-        result?.success(null)
     }
 
     private fun launchPlanPicker(photos: Boolean) {

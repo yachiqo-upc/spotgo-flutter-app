@@ -60,6 +60,8 @@ class ParkingZone {
 
   int get totalSpots => spotIds.length;
   bool get isActive => status == ZoneStatus.active;
+  bool get allowsStaffAssignments =>
+      isActive && authorizedProfiles.contains(AccessProfile.tenantStaff);
 
   ParkingZone copyWith({
     String? name,

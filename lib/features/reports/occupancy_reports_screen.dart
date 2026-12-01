@@ -326,18 +326,27 @@ class _OccupancyReportsScreenState extends State<OccupancyReportsScreen> {
             const SizedBox(height: 12),
             _RangeSelector(selected: _range, onSelected: _select),
             const SizedBox(height: 12),
-            DropdownButton<String>(
-              value: _zoneId,
-              isExpanded: true,
-              items: [
-                const DropdownMenuItem(value: '', child: TrText('All zones')),
-                for (final zone in AdminScope.of(context).zones)
-                  DropdownMenuItem(value: zone.id, child: Text(zone.name)),
-                if (_zoneId.isNotEmpty &&
-                    AdminScope.of(context).zoneById(_zoneId) == null)
-                  DropdownMenuItem(value: _zoneId, child: Text(_zoneId)),
-              ],
-              onChanged: _selectZone,
+            InputDecorator(
+              decoration: const InputDecoration(label: TrText('Zone')),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: _zoneId,
+                  isExpanded: true,
+                  isDense: true,
+                  items: [
+                    const DropdownMenuItem(
+                      value: '',
+                      child: TrText('All zones'),
+                    ),
+                    for (final zone in AdminScope.of(context).zones)
+                      DropdownMenuItem(value: zone.id, child: Text(zone.name)),
+                    if (_zoneId.isNotEmpty &&
+                        AdminScope.of(context).zoneById(_zoneId) == null)
+                      DropdownMenuItem(value: _zoneId, child: Text(_zoneId)),
+                  ],
+                  onChanged: _selectZone,
+                ),
+              ),
             ),
             const SizedBox(height: 16),
             if (report == null)

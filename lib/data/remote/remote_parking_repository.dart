@@ -20,18 +20,65 @@ class RemoteParkingRepository implements ParkingRepository {
   final _spots = <String, ParkingSpot>{};
   final _guests = <String, GuestSession>{};
   final _alerts = <String, OperationalAlert>{};
-  final _occupancyPlans = <String, Future<FloorPlanPreview?>>{};
+  static const _structureAge = Duration(seconds: 30);
+  static const _reportAge = Duration(seconds: 12);
+  static const _live = Duration.zero;
+  int _cacheSessionVersion = -1;
+  final _occupancyPlans =
+      <String, ({Future<FloorPlanPreview?> future, DateTime startedAt})>{};
 
-  Future<FloorPlanPreview?> occupancyFloorPlan(String zoneId) => _occupancyPlans
-      .putIfAbsent(zoneId, () => currentFloorPlan(zoneId, includeImage: false));
+  Future<FloorPlanPreview?> occupancyFloorPlan(String zoneId) {
+    _ensureSession();
+    final existing = _occupancyPlans[zoneId];
+    final now = DateTime.now();
+    if (existing != null &&
+        now.difference(existing.startedAt) < _structureAge) {
+      return existing.future;
+    }
+    late final Future<FloorPlanPreview?> future;
+    future = currentFloorPlan(zoneId, includeImage: false).then(
+      (plan) => plan,
+      onError: (Object error, StackTrace stackTrace) {
+        if (identical(_occupancyPlans[zoneId]?.future, future)) {
+          _occupancyPlans.remove(zoneId);
+        }
+        Error.throwWithStackTrace(error, stackTrace);
+      },
+    );
+    _occupancyPlans[zoneId] = (future: future, startedAt: now);
+    return future;
+  }
 
-  void invalidateOccupancyPlans() => _occupancyPlans.clear();
+  void invalidateOccupancyPlans() {
+    _occupancyPlans.clear();
+    api.invalidateReads('/floor-plans/current');
+  }
 
-  Json get _tenant =>
-      api.tenant ??
-      (throw const ParkingRuleException(
-        'Your session has ended. Sign in again.',
-      ));
+  void _ensureSession() {
+    if (_cacheSessionVersion == api.sessionVersion) return;
+    _cacheSessionVersion = api.sessionVersion;
+    _zones.clear();
+    _spots.clear();
+    _guests.clear();
+    _alerts.clear();
+    _occupancyPlans.clear();
+  }
+
+  Json get _tenant {
+    _ensureSession();
+    return api.tenant ??
+        (throw const ParkingRuleException(
+          'Your session has ended. Sign in again.',
+        ));
+  }
+
+  Future<List<Json>> _readList(
+    String path,
+    Duration maxAge, [
+    Map<String, String>? query,
+  ]) async =>
+      (await api.request(path, query: query, cacheFor: maxAge) as List<dynamic>)
+          .cast<Json>();
 
   Future<
     ({
@@ -44,7 +91,12 @@ class RemoteParkingRepository implements ParkingRepository {
     })
   >
   parkingConfiguration() async {
-    api.tenant = await api.object('/tenants/${_tenant['tenantId']}');
+    final previous = _tenant;
+    final updated = await api.object(
+      '/tenants/${previous['tenantId']}',
+      cacheFor: _structureAge,
+    );
+    if (identical(api.tenant, previous)) api.tenant = updated;
     return currentParkingConfiguration;
   }
 
@@ -148,6 +200,7 @@ class RemoteParkingRepository implements ParkingRepository {
     final json = await api.request(
       '/floor-plans/current',
       query: {'zoneId': zoneId},
+      cacheFor: _structureAge,
     ) as Json?;
     if (json == null) return null;
     Uint8List? image;
@@ -163,6 +216,7 @@ class RemoteParkingRepository implements ParkingRepository {
         }
         image = await api.request(
           reference.substring('/api/v1'.length),
+          cacheFor: _structureAge,
         ) as Uint8List;
       } catch (_) {
         imageError = 'Could not load the published image. Reload the floor plan to try again.';
@@ -212,6 +266,7 @@ class RemoteParkingRepository implements ParkingRepository {
         },
       },
     );
+    _occupancyPlans.remove(zoneId);
   }
 
   Future<FloorPlanPublication> publishFloorPlan({
@@ -264,23 +319,53 @@ class RemoteParkingRepository implements ParkingRepository {
   Future<ParkingSnapshot> fetchSnapshot() async {
     final tenant = _tenant;
     final tenantQuery = {'tenantId': tenant['tenantId'] as String};
-    final groups = await Future.wait([
-      api.list('/parking-zones', tenantQuery),
-      api.list('/guest-parking-sessions'),
-      api.list('/reservations'),
+    final session = api.sessionVersion;
+    final now = DateTime.now().toUtc();
+    final zoneRowsFuture = _readList(
+      '/parking-zones',
+      _structureAge,
+      tenantQuery,
+    );
+    final zoneDetailsFuture = zoneRowsFuture.then(
+      (zones) => Future.wait(
+        zones.map((zone) async {
+          if (session != api.sessionVersion) {
+            throw const ParkingRuleException(
+              'Your session has ended. Sign in again.',
+            );
+          }
+          final zoneId = zone['zoneId'] as String;
+          final results = await Future.wait([
+            _readList('/parking-spots', _structureAge, {'zoneId': zoneId}),
+            api.list('/parking-spots/availability', {
+              'zoneId': zoneId,
+              'startAt': now
+                  .subtract(const Duration(seconds: 1))
+                  .toIso8601String(),
+              'endAt': now.add(const Duration(minutes: 1)).toIso8601String(),
+            }),
+          ]);
+          return (zone: zone, spots: results[0], availability: results[1]);
+        }),
+      ),
+    );
+    final sharedReads = Future.wait([
+      zoneRowsFuture,
+      _readList('/guest-parking-sessions', _live),
+      _readList('/reservations', _live),
       api.list('/occupancy-sensors', tenantQuery),
-      api.list('/occupancy-alerts', tenantQuery),
-      api.list('/capacity-alerts', tenantQuery),
+      _readList('/occupancy-alerts', _live, tenantQuery),
+      _readList('/capacity-alerts', _live, tenantQuery),
       api.list('/occupancy-conflicts', tenantQuery),
       api.list('/outstanding-balances'),
       api.list('/spot-operations/reports'),
-      api.list('/spot-operations/staff-assignments'),
+      _readList('/spot-operations/staff-assignments', _live),
     ]);
+    final (groups, zoneDetails) = await (sharedReads, zoneDetailsFuture).wait;
     final employeeAssignments = <String, List<EmployeeAssignment>>{};
     for (final assignment in groups[9].map(_employeeAssignment)) {
       (employeeAssignments[assignment.spotId] ??= []).add(assignment);
     }
-    final now = DateTime.now().toUtc();
     final zoneRows = groups[0];
     final guestRows = groups[1];
     final reservations = groups[2];
@@ -317,98 +402,88 @@ class RemoteParkingRepository implements ParkingRepository {
     final confirmedById = _index(confirmed, 'reservationId');
     final extensions = _index(confirmed, 'parentReservationId');
 
-    final loadedSpots = await Future.wait(
-      zoneRows.map((zone) async {
-        final zoneId = zone['zoneId'] as String;
-        final results = await Future.wait([
-          api.list('/parking-spots', {'zoneId': zoneId}),
-          api.list('/parking-spots/availability', {
-            'zoneId': zoneId,
-            'startAt': now
-                .subtract(const Duration(seconds: 1))
-                .toIso8601String(),
-            'endAt': now.add(const Duration(minutes: 1)).toIso8601String(),
-          }),
-        ]);
-        final availability = _index(results[1], 'spotId');
-        return results[0].map((row) {
-          final id = row['spotId'] as String;
-          final state = availability[id];
-          final sensor = sensors[id];
-          final occupancy = switch (state?['physicalOccupancy']) {
-            'AVAILABLE' => OccupancyStatus.available,
-            'OCCUPIED' => OccupancyStatus.occupied,
-            _ => OccupancyStatus.unavailable,
-          };
-          final reservation = activeReservations[id] ?? currentReservations[id];
-          var root = reservation;
-          for (
-            var parent = confirmedById[root?['parentReservationId']];
-            parent != null;
-            parent = confirmedById[parent['parentReservationId']]
-          ) {
-            root = parent;
-          }
-          var tail = reservation;
-          for (
-            var extension = extensions[tail?['reservationId']];
-            extension != null;
-            extension = extensions[extension['reservationId']]
-          ) {
-            tail = extension;
-          }
-          return ParkingSpot(
-            id: id,
-            code: row['code'] as String,
-            employeeAssignments: employeeAssignments[id] ?? const [],
-            zoneId: zoneId,
-            type: _spotType(row),
-            hasEvCharger: _json(row['features'])['ev_charger'] == true,
-            hasCover: _json(row['features'])['covered'] == true,
-            isAccessible: _json(row['features'])['accessible'] == true,
-            occupancy: occupancy,
-            operationalStatus: switch (row['operationalStatus']) {
-              'INACTIVE' => SpotOperationalStatus.inactive,
-              'MAINTENANCE' => SpotOperationalStatus.maintenance,
-              'ACTIVE'
-                  when zone['status'] == 'ACTIVE' &&
-                      tenant['status'] == 'ACTIVE' =>
-                SpotOperationalStatus.active,
-              _ => SpotOperationalStatus.unavailable,
-            },
-            unavailableReason: switch (row['operationalStatus']) {
-              'UNAVAILABLE' => 'OUT_OF_SERVICE',
-              _ when tenant['status'] != 'ACTIVE' => 'FACILITY_INACTIVE',
-              _ when zone['status'] != 'ACTIVE' => 'ZONE_INACTIVE',
-              _ when state?['reason'] == 'OPEN_PROBLEM_REPORT' =>
-                'OPEN_PROBLEM_REPORT',
-              _ => state?['physicalUnavailableReason'] as String?,
-            },
-            reservation: activeReservations.containsKey(id)
-                ? ReservationState.active
-                : reservation != null ||
-                      state?['reason'] == 'RESERVATION_OR_OPEN_STAY' &&
-                          !openGuests.containsKey(id)
-                ? ReservationState.reserved
-                : ReservationState.none,
-            reservationCode: root?['reservationId'] as String?,
-            reservationStartAt: _date(root?['startAt']),
-            reservationEndAt: _date(tail?['endAt']),
-            sensorId: sensor?['sensorId'] as String? ?? '',
-            sensorHealth: sensor == null
-                ? SensorHealth.notAssigned
-                : occupancy == OccupancyStatus.unavailable
-                ? SensorHealth.failed
-                : SensorHealth.healthy,
-            lastReadingAt:
-                _date(sensor?['lastSeenAt']) ??
-                DateTime.fromMillisecondsSinceEpoch(0),
-            guestSessionId: openGuests[id]?['guestSessionId'] as String?,
-          );
-        }).toList();
-      }),
-    );
-    if (!identical(tenant, api.tenant)) {
+    final loadedSpots = zoneDetails.map((details) {
+      final zone = details.zone;
+      final zoneId = zone['zoneId'] as String;
+      final availability = _index(details.availability, 'spotId');
+      return details.spots.map((row) {
+        final id = row['spotId'] as String;
+        final state = availability[id];
+        final sensor = sensors[id];
+        final occupancy = switch (state?['physicalOccupancy']) {
+          'AVAILABLE' => OccupancyStatus.available,
+          'OCCUPIED' => OccupancyStatus.occupied,
+          _ => OccupancyStatus.unavailable,
+        };
+        final reservation = activeReservations[id] ?? currentReservations[id];
+        var root = reservation;
+        for (
+          var parent = confirmedById[root?['parentReservationId']];
+          parent != null;
+          parent = confirmedById[parent['parentReservationId']]
+        ) {
+          root = parent;
+        }
+        var tail = reservation;
+        for (
+          var extension = extensions[tail?['reservationId']];
+          extension != null;
+          extension = extensions[extension['reservationId']]
+        ) {
+          tail = extension;
+        }
+        return ParkingSpot(
+          id: id,
+          code: row['code'] as String,
+          employeeAssignments: employeeAssignments[id] ?? const [],
+          zoneId: zoneId,
+          type: _spotType(row),
+          hasEvCharger: _json(row['features'])['ev_charger'] == true,
+          hasCover: _json(row['features'])['covered'] == true,
+          isAccessible: _json(row['features'])['accessible'] == true,
+          occupancy: occupancy,
+          operationalStatus: switch (row['operationalStatus']) {
+            'INACTIVE' => SpotOperationalStatus.inactive,
+            'MAINTENANCE' => SpotOperationalStatus.maintenance,
+            'ACTIVE'
+                when zone['status'] == 'ACTIVE' &&
+                    tenant['status'] == 'ACTIVE' &&
+                    state?['reason'] != 'NOT_OPERATIONAL' =>
+              SpotOperationalStatus.active,
+            _ => SpotOperationalStatus.unavailable,
+          },
+          unavailableReason: switch (row['operationalStatus']) {
+            'UNAVAILABLE' => 'OUT_OF_SERVICE',
+            _ when tenant['status'] != 'ACTIVE' => 'FACILITY_INACTIVE',
+            _ when zone['status'] != 'ACTIVE' => 'ZONE_INACTIVE',
+            _ when state?['reason'] == 'OPEN_PROBLEM_REPORT' =>
+              'OPEN_PROBLEM_REPORT',
+            _ => state?['physicalUnavailableReason'] as String?,
+          },
+          reservation: activeReservations.containsKey(id)
+              ? ReservationState.active
+              : reservation != null ||
+                    state?['reason'] == 'RESERVATION_OR_OPEN_STAY' &&
+                        !openGuests.containsKey(id)
+              ? ReservationState.reserved
+              : ReservationState.none,
+          reservationCode: root?['reservationId'] as String?,
+          reservationStartAt: _date(root?['startAt']),
+          reservationEndAt: _date(tail?['endAt']),
+          sensorId: sensor?['sensorId'] as String? ?? '',
+          sensorHealth: sensor == null
+              ? SensorHealth.notAssigned
+              : occupancy == OccupancyStatus.unavailable
+              ? SensorHealth.failed
+              : SensorHealth.healthy,
+          lastReadingAt:
+              _date(sensor?['lastSeenAt']) ??
+              DateTime.fromMillisecondsSinceEpoch(0),
+          guestSessionId: openGuests[id]?['guestSessionId'] as String?,
+        );
+      }).toList();
+    });
+    if (session != api.sessionVersion) {
       throw const ParkingRuleException(
         'Your session has ended. Sign in again.',
       );
@@ -470,11 +545,11 @@ class RemoteParkingRepository implements ParkingRepository {
   }) async {
     final tenantQuery = {'tenantId': _tenant['tenantId'] as String};
     final groups = await Future.wait([
-      api.list('/capacity-snapshots', tenantQuery),
-      api.list('/guest-parking-sessions'),
-      api.list('/reservations'),
-      api.list('/occupancy-alerts', tenantQuery),
-      api.list('/capacity-alerts', tenantQuery),
+      _readList('/capacity-snapshots', _reportAge, tenantQuery),
+      _readList('/guest-parking-sessions', _reportAge),
+      _readList('/reservations', _reportAge),
+      _readList('/occupancy-alerts', _reportAge, tenantQuery),
+      _readList('/capacity-alerts', _reportAge, tenantQuery),
     ]);
     final now = DateTime.now();
     final (start, end) = range.interval(now);
@@ -562,6 +637,7 @@ class RemoteParkingRepository implements ParkingRepository {
             method: 'PUT',
             body: body,
           );
+    _occupancyPlans.remove(zone.id);
     return _zone(row, tenant);
   }
 
@@ -570,9 +646,11 @@ class RemoteParkingRepository implements ParkingRepository {
 
   Future<void> deleteZone(String zoneId) async {
     await api.request('/parking-zones/$zoneId', method: 'DELETE');
+    _occupancyPlans.remove(zoneId);
   }
 
-  Future<List<Json>> spotWorkers() => api.list('/spot-operations/staff');
+  Future<List<Json>> spotWorkers() =>
+      _readList('/spot-operations/staff', _structureAge);
 
   Future<({List<AuditEntry> entries, bool hasMore})> auditHistory(
     int page,
@@ -648,10 +726,10 @@ class RemoteParkingRepository implements ParkingRepository {
     body: {'name': name, 'role': role, 'roleLabel': ?roleLabel},
   );
 
-  Future<List<EmployeeAssignment>> staffAssignments() async =>
-      (await api.list('/spot-operations/staff-assignments'))
-          .map(_employeeAssignment)
-          .toList();
+  Future<List<EmployeeAssignment>> staffAssignments() async => (await _readList(
+    '/spot-operations/staff-assignments',
+    _reportAge,
+  )).map(_employeeAssignment).toList();
 
   Future<void> assignStaffSpot(Json body, {String? assignmentId}) async {
     await api.object(

@@ -734,6 +734,7 @@ Future<void> showSpotDetails(
             ? [scheduledAssignment]
             : spot.employeeAssignments;
         final zone = admin.zoneById(spot.zoneId);
+        final allowsStaff = zone?.allowsStaffAssignments == true;
         final session = spot.guestSessionId == null
             ? null
             : admin.sessionById(spot.guestSessionId!);
@@ -818,24 +819,30 @@ Future<void> showSpotDetails(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor:
-                                      BadgeTone.employee.foreground,
+                              if (allowsStaff) ...[
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor:
+                                        BadgeTone.employee.foreground,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.edit_calendar_outlined,
+                                  ),
+                                  label: const TrText(
+                                    'Edit employee assignment',
+                                  ),
+                                  onPressed: () {
+                                    pushAdminPage<void>(
+                                      context,
+                                      AssignEmployeeSpotScreen(
+                                        spot: spot,
+                                        assignment: employee,
+                                      ),
+                                    );
+                                  },
                                 ),
-                                icon: const Icon(Icons.edit_calendar_outlined),
-                                label: const TrText('Edit employee assignment'),
-                                onPressed: () {
-                                  pushAdminPage<void>(
-                                    context,
-                                    AssignEmployeeSpotScreen(
-                                      spot: spot,
-                                      assignment: employee,
-                                    ),
-                                  );
-                                },
-                              ),
-                              const SizedBox(height: 8),
+                                const SizedBox(height: 8),
+                              ],
                               OutlinedButton.icon(
                                 icon: const Icon(Icons.event_busy_outlined),
                                 label: const TrText('Release spot'),
@@ -1072,8 +1079,7 @@ Future<void> showSpotDetails(
                 if (repository != null &&
                     spot.availability != SpotAvailability.maintenance) ...[
                   const SizedBox(height: 16),
-                  if (spot.operationalStatus == SpotOperationalStatus.active &&
-                      spot.unavailableReason != 'OPEN_PROBLEM_REPORT') ...[
+                  if (spot.canStartGuestSession && allowsStaff) ...[
                     OutlinedButton.icon(
                       icon: const Icon(Icons.badge_outlined),
                       onPressed: () {
