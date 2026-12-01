@@ -1,16 +1,14 @@
 import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
-import '../shell/account_sheet.dart';
-
 import '../../app/app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/cards.dart';
 import '../../core/widgets/page_layout.dart';
 import '../../core/widgets/spotgo_logo.dart';
 import '../../data/mock/mock_auth_repository.dart';
-import '../legal/terms_and_conditions_screen.dart';
-import 'password_reset_dialog.dart';
+import '../legal/terms_and_privacy_screen.dart';
+import 'password_setup_screen.dart';
 
 /// Sign in for provisioned Parking Admin accounts. There is no public sign-up.
 class LoginScreen extends StatefulWidget {
@@ -49,7 +47,54 @@ class _LoginScreenState extends State<LoginScreen> {
     await AppScope.of(context).auth.signInWithGoogle();
   }
 
-  void _showForgotPassword() => showPasswordResetDialog(context);
+  Future<void> _openPasswordSetup() async {
+    final email = await showPasswordSetup(
+      context,
+      initialEmail: _emailController.text.trim(),
+    );
+    if (!mounted || email == null) return;
+    _emailController.text = email;
+    _passwordController.clear();
+  }
+
+  Future<void> _showLanguagePicker() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) {
+      final scope = AppScope.of(sheetContext);
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TrText(
+                'Language',
+                style: Theme.of(sheetContext).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              for (final (code, name) in const [
+                ('en-US', 'English'),
+                ('es-419', 'Español'),
+              ])
+                ListTile(
+                  selected: scope.language == code,
+                  title: Text(name),
+                  trailing: scope.language == code
+                      ? const Icon(Icons.check)
+                      : null,
+                  onTap: () {
+                    scope.changeLanguage(code);
+                    Navigator.pop(sheetContext);
+                  },
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +103,22 @@ class _LoginScreenState extends State<LoginScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
+      bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+          ? null
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: Center(
+                  heightFactor: 1,
+                  child: TextButton(
+                    key: const Key('terms-login-link'),
+                    onPressed: () => showTermsAndPrivacy(context),
+                    child: const TrText('Terms and Privacy Policy'),
+                  ),
+                ),
+              ),
+            ),
       body: SafeArea(
         child: SingleChildScrollView(
           child: PageContainer(
@@ -78,9 +139,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         IconButton(
-                          tooltip: context.tr('Account'),
-                          icon: const Icon(Icons.account_circle_outlined),
-                          onPressed: () => showAccountSheet(context),
+                          tooltip: context.tr('Change language'),
+                          icon: const Icon(Icons.translate),
+                          onPressed: _showLanguagePicker,
                         ),
                       ],
                     ),
@@ -114,9 +175,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       validator: (value) {
                         final text = value?.trim() ?? '';
-                        if (text.isEmpty) return 'Enter your email';
+                        if (text.isEmpty) return context.tr('Enter your email');
                         if (!_emailPattern.hasMatch(text)) {
-                          return 'Enter a valid email';
+                          return context.tr('Enter a valid email');
                         }
                         return null;
                       },
@@ -145,21 +206,17 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       validator: (value) {
                         if (value == null || value.isEmpty) {
-                          return 'Enter your password';
+                          return context.tr('Enter your password');
                         }
                         if (value.length < 8) {
-                          return 'Password must have at least 8 characters';
+                          return context.tr(
+                            'Password must have at least 8 characters',
+                          );
                         }
                         return null;
                       },
                     ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: _showForgotPassword,
-                        child: const TrText('Forgot password?'),
-                      ),
-                    ),
+                    const SizedBox(height: 16),
                     if (auth.error != null) ...[
                       Container(
                         key: const Key('login-error'),
@@ -188,6 +245,12 @@ class _LoginScreenState extends State<LoginScreen> {
                             )
                           : const TrText('Sign in'),
                     ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      key: const Key('login-setup-code'),
+                      onPressed: auth.loading ? null : _openPasswordSetup,
+                      child: const TrText('Use a setup or password reset code'),
+                    ),
                     if (scope.googleEnabled) ...[
                       const SizedBox(height: 12),
                       OutlinedButton.icon(
@@ -197,14 +260,6 @@ class _LoginScreenState extends State<LoginScreen> {
                         label: const TrText('Continue with Google'),
                       ),
                     ],
-                    const SizedBox(height: 18),
-                    const NoticeCard(
-                      icon: Icons.admin_panel_settings_outlined,
-                      message:
-                          'Administrator accounts are enabled by SpotGo '
-                          'SuperAdmin. Public registration is not available '
-                          'in this app.',
-                    ),
                     if (widget.showDemoHint) ...[
                       const SizedBox(height: 12),
                       const NoticeCard(
@@ -216,12 +271,6 @@ class _LoginScreenState extends State<LoginScreen> {
                             'local sample data.',
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    TextButton(
-                      key: const Key('terms-login-link'),
-                      onPressed: () => showTermsAndConditions(context),
-                      child: const TrText('Terms and Conditions'),
-                    ),
                   ],
                 ),
               ),

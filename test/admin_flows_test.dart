@@ -9,9 +9,11 @@ import 'package:spotgo_mobile_app/data/mock/mock_parking_repository.dart';
 import 'package:spotgo_mobile_app/data/models/admin_account.dart';
 import 'package:spotgo_mobile_app/data/models/parking_snapshot.dart';
 import 'package:spotgo_mobile_app/data/models/parking_spot.dart';
+import 'package:spotgo_mobile_app/data/models/parking_zone.dart';
 import 'package:spotgo_mobile_app/data/remote/remote_parking_repository.dart';
 import 'package:spotgo_mobile_app/data/remote/spotgo_api.dart';
 import 'package:spotgo_mobile_app/features/zones/zone_infrastructure_screen.dart';
+import 'package:spotgo_mobile_app/features/occupancy/occupancy_screen.dart';
 import 'package:spotgo_mobile_app/state/admin_controller.dart';
 
 class _FloorPlanRepository extends RemoteParkingRepository {
@@ -41,6 +43,51 @@ class _FloorPlanRepository extends RemoteParkingRepository {
   @override
   Future<ParkingSnapshot> fetchSnapshot() =>
       MockParkingRepository(latency: Duration.zero).fetchSnapshot();
+}
+
+class _SpotPolicyRepository extends _FloorPlanRepository {
+  late ParkingSnapshot useSnapshot;
+
+  @override
+  Future<ParkingSnapshot> fetchSnapshot() async => useSnapshot;
+}
+
+class _BillingApi extends SpotGoApi {
+  _BillingApi() : super(Uri.parse('https://example.test')) {
+    tenant = {
+      'name': 'Parking Demo',
+      'address': 'Av. Demo 123',
+      'ruc': '20000000001',
+      'contactData': {'email': 'billing@example.test'},
+    };
+  }
+
+  int quoteRequests = 0;
+
+  @override
+  Future<Json> object(
+    String path, {
+    String method = 'GET',
+    Json? body,
+    bool auth = true,
+    Duration? cacheFor,
+  }) async {
+    if (path == '/business-billing') return {'ruc': '20000000001'};
+    if (path == '/subscriptions/plans/TENANT_MONTHLY/quote') {
+      quoteRequests++;
+      return {
+        'parking_spot_count': 76,
+        'app_usage_price': 30,
+        'price_per_iot_device': 1,
+        'price': 106,
+      };
+    }
+    throw StateError('Unexpected billing path');
+  }
+
+  @override
+  Future<List<Json>> list(String path, [Map<String, String>? query]) async =>
+      const [];
 }
 
 Widget _app() => SpotGoAdminApp(
@@ -87,6 +134,122 @@ class _InterruptibleParkingRepository extends MockParkingRepository {
 }
 
 void main() {
+  testWidgets('billing uses facility details and retains its loaded view', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    final api = _BillingApi();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      SpotGoAdminApp(
+        authRepository: MockAuthRepository(latency: Duration.zero),
+        parkingRepository: MockParkingRepository(latency: Duration.zero),
+        billingApi: api,
+        liveRefreshInterval: null,
+      ),
+    );
+    await _signIn(tester);
+    await _selectTab(tester, 'Billing');
+
+    expect(find.textContaining('106.00 / month'), findsOneWidget);
+    expect(find.textContaining('30.00 + S/ 1.00'), findsOneWidget);
+    expect(find.text('Parking Demo'), findsOneWidget);
+    expect(find.textContaining('billing@example.test'), findsOneWidget);
+    expect(find.text('Av. Demo 123'), findsOneWidget);
+    await _selectTab(tester, 'Dashboard');
+    await _selectTab(tester, 'Billing');
+    expect(api.quoteRequests, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('spot actions respect zone staff permission and occupancy', (
+    tester,
+  ) async {
+    final base = (await tester.runAsync(
+      () => MockParkingRepository(latency: Duration.zero).fetchSnapshot(),
+    ))!;
+    final spot = base.spots.firstWhere((spot) => spot.id == 'A-01');
+    final zone = base.zones.firstWhere((zone) => zone.id == spot.zoneId);
+    final repository = _SpotPolicyRepository();
+    addTearDown(repository.api.dispose);
+
+    Future<void> verify(
+      Set<AccessProfile> profiles,
+      ParkingSpot selected, {
+      required bool guest,
+      required bool employee,
+    }) async {
+      repository.useSnapshot = ParkingSnapshot(
+        facilityName: base.facilityName,
+        district: base.district,
+        zones: [zone.copyWith(authorizedProfiles: profiles)],
+        spots: [selected],
+        alerts: const [],
+        guestSessions: const [],
+        outstandingBalances: 0,
+        audit: const [],
+        updatedAt: base.updatedAt,
+      );
+      final admin = AdminController(
+        repository: repository,
+        account: const AdminAccount(
+          id: 'admin',
+          fullName: 'Admin',
+          email: 'admin@example.test',
+          role: UserRole.parkingAdmin,
+          enabled: true,
+          facilityName: 'Parking',
+          district: 'Lima',
+        ),
+      );
+      await admin.load();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AdminScope(
+            controller: admin,
+            child: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showSpotDetails(context, selected),
+                  child: const Text('Open spot'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open spot'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Start guest session here'),
+        guest ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('Assign spot to employee'),
+        employee ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      admin.dispose();
+    }
+
+    await verify({AccessProfile.standard}, spot, guest: true, employee: false);
+    await verify(
+      {AccessProfile.tenantStaff},
+      spot,
+      guest: true,
+      employee: true,
+    );
+    await verify(
+      {AccessProfile.tenantStaff},
+      spot.copyWith(guestSessionId: 'guest'),
+      guest: false,
+      employee: false,
+    );
+  });
+
   testWidgets('retains operational data and retries on another tab', (
     tester,
   ) async {
@@ -163,18 +326,16 @@ void main() {
       'A-01': {SpotType.ev},
     });
   });
-  testWidgets('Account changes language before sign-in', (tester) async {
+  testWidgets('Translate changes only the sign-in language', (tester) async {
     await tester.pumpWidget(_app());
-    await tester.tap(find.byTooltip('Account'));
+    await tester.tap(find.byTooltip('Change language'));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in to get started.'), findsOneWidget);
+    expect(find.text('Language'), findsOneWidget);
+    expect(find.text('Sign in to get started.'), findsNothing);
     expect(find.byKey(const Key('sign-out')), findsNothing);
     await tester.tap(find.text('Español'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Inicia sesión para comenzar.', findRichText: true),
-      findsOneWidget,
-    );
+    expect(find.text('Iniciar sesión', findRichText: true), findsWidgets);
     expect(find.byKey(const Key('terms-profile-link')), findsNothing);
   });
   testWidgets('Account switches the dashboard and navigation to Spanish', (

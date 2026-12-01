@@ -218,6 +218,35 @@ class _ZoneInfrastructureScreenState extends State<ZoneInfrastructureScreen> {
       _error = null;
     });
     try {
+      final hasConsent =
+          await _picker.invokeMethod<bool>('hasConsent') ?? false;
+      if (!mounted) return;
+      if (!hasConsent) {
+        final allowed = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            icon: const Icon(Icons.image_outlined),
+            title: const TrText('Allow SpotGo to open a floor plan?'),
+            content: const TrText(
+              'SpotGo can read only the photo or file you choose for this floor plan.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const TrText('Not now'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size(100, 44)),
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const TrText('Allow'),
+              ),
+            ],
+          ),
+        );
+        if (allowed != true || !mounted) return;
+        await _picker.invokeMethod<void>('saveConsent');
+        if (!mounted) return;
+      }
       final image = await _picker.invokeMethod<Uint8List>('chooseImage', {
         'source': 'files',
       });

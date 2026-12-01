@@ -7,7 +7,7 @@ import '../../app/app_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/cards.dart';
 import '../../l10n/app_localizations.dart';
-import '../legal/terms_and_conditions_screen.dart';
+import '../legal/terms_and_privacy_screen.dart';
 import '../zones/parking_configuration_screen.dart';
 
 Future<void> showAccountSheet(BuildContext context) {
@@ -152,10 +152,10 @@ Future<void> showAccountSheet(BuildContext context) {
               ListTile(
                 key: const Key('terms-profile-link'),
                 leading: const Icon(Icons.description_outlined),
-                title: const TrText('Terms and Conditions'),
+                title: const TrText('Terms and Privacy Policy'),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
-                  unawaited(showTermsAndConditions(context));
+                  unawaited(showTermsAndPrivacy(context));
                 },
               ),
               const SizedBox(height: 16),

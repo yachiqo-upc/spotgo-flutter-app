@@ -1,6 +1,7 @@
 import 'package:spotgo_mobile_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 
+import '../../app/admin_navigation.dart';
 import '../../app/app_scope.dart';
 import '../../core/widgets/cards.dart';
 import '../../core/widgets/page_layout.dart';
@@ -112,10 +113,9 @@ class _EmployeesScreenState extends State<EmployeesScreen> {
 
   Future<void> _editEmployee([Json? employee]) async {
     final admin = AdminScope.of(context);
-    final saved = await showDialog<bool>(
-      context: context,
-      useRootNavigator: false,
-      builder: (_) => _EmployeeEditor(employee: employee),
+    final saved = await pushAdminPage<bool>(
+      context,
+      _EmployeeEditor(employee: employee),
     );
     if (saved != true || !mounted) return;
     setState(() {
@@ -379,11 +379,13 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: TrText(widget.employee == null ? 'Add employee' : 'Edit employee'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: TrText(widget.employee == null ? 'Add employee' : 'Edit employee'),
+    ),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           TextField(
             controller: _name,
@@ -422,20 +424,18 @@ class _EmployeeEditorState extends State<_EmployeeEditor> {
               ),
             ),
           ],
-          if (_error case final message?) NoticeCard(message: message),
+          if (_error case final message?) ...[
+            const SizedBox(height: 12),
+            NoticeCard(message: message),
+          ],
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            child: const TrText('Save'),
+          ),
         ],
       ),
     ),
-    actions: [
-      TextButton(
-        onPressed: _saving ? null : () => Navigator.pop(context),
-        child: const TrText('Cancel'),
-      ),
-      FilledButton(
-        onPressed: _saving ? null : _save,
-        child: const TrText('Save'),
-      ),
-    ],
   );
 }
 
@@ -503,6 +503,13 @@ class _AssignEmployeeSpotScreenState extends State<AssignEmployeeSpotScreen> {
       return;
     }
     final admin = AdminScope.of(context);
+    final current = admin.spotById(widget.spot.id);
+    final zone = admin.zoneById(widget.spot.zoneId);
+    if (zone?.allowsStaffAssignments != true ||
+        (widget.assignment == null && current?.canStartGuestSession != true)) {
+      setState(() => _error = 'This spot is no longer available for staff.');
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
